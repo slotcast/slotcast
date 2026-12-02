@@ -88,9 +88,9 @@ export const LANDING = `
         <li><b>Fabriken lägger in sin EPD</b> per produkt: klimatpåverkan för tillverkningen (A1–A3) i kg CO2e per ton, m³ eller m², registreringsnummer och länk.</li>
         <li><b>Slotcast räknar om</b> till hela ordern, med elementens tjocklek och vikt.</li>
         <li><b>Transporten läggs till</b> (A4) med vägavstånd och fabrikens fordon, diesel eller fossilfri transport (HVO100, biogas eller el), enligt Boverkets klimatdatabas. Köparen ser CO2 för element, transport och totalt.</li>
-        <li><b>Utan EPD</b> används Boverkets generiska värde, märkt "generiskt". Det är typvärdet plus 25 %, så en egen EPD lönar sig. <a href="#vagledning">Så får ni en EPD.</a></li>
+        <li><b>Utan EPD</b> används Boverkets generiska värde, märkt "generiskt". Slotcast räknar det som typvärdet plus 25 % (Boverkets påslag för konservativa värden), så en egen EPD lönar sig. <a href="#vagledning">Så får ni en EPD.</a></li>
       </ol>
-      <p class="sub">Klimatnivåerna följer Svensk Betongs vägledning för klimatförbättrad betong: nivå 1–4 är 10–40 % lägre klimatpåverkan än typvärdet, nivå 5 är halverad och nivå 6 är 60 % lägre. Slotcast räknar fram nivån ur fabrikens EPD.</p>
+      <p class="sub">Klimatnivå 1–4 följer Svensk Betongs vägledning för klimatförbättrad betong: 10, 20, 30 och 40 % eller mer under typvärdet. Nivå 5 (50 %) och nivå 6 (60 %) finns inte i vägledningen men används av flera fabriker, så Slotcast har lagt till dem. Slotcast räknar fram nivån ur fabrikens EPD.</p>
     </div>
   </div>
 </section>
@@ -115,7 +115,7 @@ export const LANDING = `
   <details><summary>Hur visas klimatpåverkan?</summary><p>Varje svar visar CO2 för element (ur fabrikens EPD, annars generiskt värde), transport och totalt, fabrikens klimatnivå och om den har EPD. Vid samma pris hamnar lägst CO2 totalt först. Köparen kan också ange lägsta klimatnivå och om EPD krävs; svar som når kraven kommer då först.</p></details>
   <details><summary>Hur räknas avståndet?</summary><p>Som vägavstånd för lastbil mellan fabrikens adress och projektets adress, från en karttjänst. Saknas adressen räknas avståndet till orten.</p></details>
   <details><summary>Kan vi ladda upp ritningar?</summary><p>Uppladdning av ritningar och underlag kommer snart. Tills vidare skickar ni underlaget direkt till fabriken när ni har valt den.</p></details>
-  <details><summary>Måste fabriken ha en EPD?</summary><p>Nej. Utan EPD används Boverkets generiska värde, som är satt cirka 25 % över medel. Med en egen EPD syns fabrikens verkliga, oftast lägre, klimatpåverkan, och köparen kan föra över siffran till sin klimatdeklaration. <a href="#vagledning">Läs vägledningen.</a></p></details>
+  <details><summary>Måste fabriken ha en EPD?</summary><p>Nej. Utan EPD används ett generiskt värde: typvärdet plus 25 %, i linje med Boverkets konservativa värden som ligger cirka 25 % över medel. Med en egen EPD syns fabrikens verkliga, oftast lägre, klimatpåverkan, och köparen kan föra över siffran till sin klimatdeklaration. <a href="#vagledning">Läs vägledningen.</a></p></details>
 </section>
 
 <footer class="foot"><div class="wrap foot-in">
@@ -167,7 +167,7 @@ export const POLICY = `
 <p>Du har rätt att få veta vilka uppgifter vi har om dig, att få fel rättade, att få uppgifter raderade, att begränsa eller invända mot behandlingen och att få ut dina uppgifter i ett läsbart format. Skriv till <a href="mailto:filip@bjornstjerna.se">filip@bjornstjerna.se</a>. Är du inte nöjd kan du klaga hos Integritetsskyddsmyndigheten, <a href="https://www.imy.se" target="_blank" rel="noopener">imy.se</a>.</p>
 
 <h2>Klimatuppgifter och beräkningar</h2>
-<p>Klimatnivå, CO2 för element och transport och vägledningen bygger på fabrikernas egna uppgifter, Svensk Betongs typvärden och Boverkets generiska värden. Slotcast har inte kontrollerat uppgifterna och ansvarar inte för dem eller för beslut som fattas utifrån dem. Varje fabrik ansvarar för att de uppgifter den lägger in, till exempel EPD-värde och ISO-certifiering, stämmer. Se <a href="#vagledning">vägledningen</a>.</p>
+<p>Klimatnivå, CO2 för element och transport och vägledningen bygger på fabrikernas egna uppgifter, Svensk Betongs typvärden och generiska värden (typvärdet plus 25 %, som Boverkets konservativa värden). Slotcast har inte kontrollerat uppgifterna och ansvarar inte för dem eller för beslut som fattas utifrån dem. Varje fabrik ansvarar för att de uppgifter den lägger in, till exempel EPD-värde och ISO-certifiering, stämmer. Se <a href="#vagledning">vägledningen</a>.</p>
 
 <h2>Ändringar</h2>
 <p>Ändrar vi policyn meddelar vi det i tjänsten och via mejl om ändringen är väsentlig.</p>
@@ -182,7 +182,7 @@ export const GUIDE = `
 <p class="sub">Vägledningen är allmän information. Slotcast ansvarar inte för siffrorna eller för hur ni tar fram er EPD; se friskrivningen längst ner.</p>
 
 <h2>Steg 1: Ni är med direkt, med generiskt värde</h2>
-<p>Lämnar ni klimatfälten tomma i profilen visar Slotcast Boverkets generiska värde för produkten. Det är typvärdet plus 25 %, alltså medvetet högt satt. Köparen ser "generiskt värde" i stället för en EPD. Ni förlorar inga förfrågningar på det: lägst pris levererat kommer först, och klimatet markeras bara när köparen själv har ställt krav.</p>
+<p>Lämnar ni klimatfälten tomma i profilen visar Slotcast Boverkets generiska värde för produkten. Slotcast räknar det som typvärdet plus 25 %, alltså medvetet högt satt (Boverkets egna värden per produkt kan avvika något). Köparen ser "generiskt värde" i stället för en EPD. Ni förlorar inga förfrågningar på det: lägst pris levererat kommer först, och klimatet markeras bara när köparen själv har ställt krav.</p>
 
 <h2>Steg 2: Ta fram en egen EPD</h2>
 <ul>
@@ -194,21 +194,21 @@ export const GUIDE = `
 <p>Lägg sedan in värdet, registreringsnumret och länken i profilen. Slotcast räknar fram er klimatnivå.</p>
 
 <h2>Steg 3: Klimatförbättra betongen</h2>
-<p>Det vanligaste sättet är att ersätta en del av cementen med slagg eller att byta till en cement med lägre klimatpåverkan. Varje steg om 10 % under typvärdet ger en nivå (nivå 1–6).</p>
+<p>Det vanligaste sättet är att ersätta en del av cementen med slagg eller att byta till en cement med lägre klimatpåverkan. Varje steg om 10 % under typvärdet ger en nivå: nivå 1–4 enligt Svensk Betong, och nivå 5 och 6 (50 och 60 %) som Slotcast har lagt till.</p>
 
 <h2>Standardmått: vad brukar en betong ha?</h2>
 <p>Typvärdet är vad en vanlig betong av produkten brukar ha i klimatpåverkan för tillverkningen, enligt Svensk Betongs vägledning för klimatförbättrad betong (tabell 3, inomhus och balkonger utomhus). Jämför med er EPD.</p>
 <div class="scroll"><table><thead><tr><th>Produkt</th><th class="num">Typvärde, kg CO2e/ton</th><th class="num">Generiskt (utan EPD)</th><th class="num">Nivå 1</th><th class="num">Nivå 4</th><th class="num">Nivå 5</th><th class="num">Nivå 6</th><th class="num">Typvärde, kg CO2e/m² (ungefär)</th></tr></thead><tbody>
-<tr><td>Sandwichvägg</td><td class="num">235</td><td class="num">294</td><td class="num">211</td><td class="num">141</td><td class="num">117</td><td class="num">94</td><td class="num">130 (230 mm betong)</td></tr>
+<tr><td>Sandwichvägg</td><td class="num">235</td><td class="num">294</td><td class="num">211</td><td class="num">141</td><td class="num">117</td><td class="num">94</td><td class="num">130 (innerskiva 150 + ytterskiva 80 mm)</td></tr>
 <tr><td>Massiv vägg</td><td class="num">155</td><td class="num">194</td><td class="num">139</td><td class="num">93</td><td class="num">77</td><td class="num">62</td><td class="num">74 (200 mm)</td></tr>
-<tr><td>Sockel</td><td class="num">235</td><td class="num">294</td><td class="num">211</td><td class="num">141</td><td class="num">117</td><td class="num">94</td><td class="num">85 (150 mm betong)</td></tr>
+<tr><td>Sockel</td><td class="num">235</td><td class="num">294</td><td class="num">211</td><td class="num">141</td><td class="num">117</td><td class="num">94</td><td class="num">85 (innerskiva 100 + ytterskiva 50 mm)</td></tr>
 <tr><td>Plattbärlag, filigran</td><td class="num">185</td><td class="num">231</td><td class="num">166</td><td class="num">111</td><td class="num">92</td><td class="num">74</td><td class="num">22 (50 mm)</td></tr>
 <tr><td>Plattbärlag, massiv RD-platta</td><td class="num">185</td><td class="num">231</td><td class="num">166</td><td class="num">111</td><td class="num">92</td><td class="num">74</td><td class="num">89 (200 mm)</td></tr>
-<tr><td>Håldäck</td><td class="num">135</td><td class="num">169</td><td class="num">121</td><td class="num">81</td><td class="num">67</td><td class="num">54</td><td class="num">42 (HD/F 200)</td></tr>
+<tr><td>Håldäck</td><td class="num">135</td><td class="num">169</td><td class="num">121</td><td class="num">81</td><td class="num">67</td><td class="num">54</td><td class="num">42 (HD/F 200, motsvarar 130 mm massiv betong)</td></tr>
 <tr><td>Balkong</td><td class="num">210</td><td class="num">263</td><td class="num">189</td><td class="num">126</td><td class="num">105</td><td class="num">84</td><td class="num">111 (220 mm)</td></tr>
 <tr><td>Trappa</td><td class="num">210</td><td class="num">263</td><td class="num">189</td><td class="num">126</td><td class="num">105</td><td class="num">84</td><td class="num">–</td></tr>
 </tbody></table></div>
-<p class="sub">Värdena gäller tillverkningen (A1–A3) inklusive armering, ingjutningsgods och isolering. Nivåkolumnerna visar högsta värde för nivån (10, 40, 50 och 60 % under typvärdet). Massiv vägg motsvarar "Väggar (RV)" och sockel räknas som sandwichvägg. Per m² är ungefärligt, med 2,4 ton betong per m³.</p>
+<p class="sub">Värdena gäller tillverkningen (A1–A3) inklusive armering, ingjutningsgods och isolering. Nivåkolumnerna visar högsta värde för nivån (10, 40, 50 och 60 % under typvärdet); Svensk Betongs egen tabell avrundar värdena något, och nivå 5 och 6 finns bara hos Slotcast. Massiv vägg motsvarar "Väggar (RV)" och sockel räknas som sandwichvägg. Per m² är ungefärligt, med 2,4 ton betong per m³ och bara betongskivorna (isoleringens vikt ingår inte).</p>
 
 <h2>Mät alltid på samma sätt</h2>
 <ul>
