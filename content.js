@@ -5,7 +5,7 @@ export const LANDING = `
   <div class="hero-txt">
     <p class="kick">Marknadsplatsen för betongelement</p>
     <h1 class="big">Betongelement nära ert projekt, från en fabrik som möter era miljökrav</h1>
-    <p class="lead">Fler fabriker att välja bland. Få svar från prefabfabriker ni kanske aldrig har anlitat, eller inte har jobbat med på länge. Samma betong från en fabrik nära ger lägre kostnad och lägre utsläpp än från en fabrik långt bort. Har ni klimatkrav ser ni också fabrikens klimatnivå, EPD och elementens CO2 i varje svar.</p>
+    <p class="lead">Fler fabriker att välja bland. Få svar från prefabfabriker ni kanske aldrig har anlitat, eller inte har jobbat med på länge. En fabrik nära ger kortare transporter, vilket sänker både kostnaden och utsläppen. Har ni klimatkrav ser ni också fabrikens klimatnivå, EPD och elementens CO2 i varje svar.</p>
     <p class="lead">Väggar och socklar från närmaste fabrik. Balkonger och trappor från specialister i Sverige, Danmark och Polen. Plattbärlag och håldäck till bästa pris levererat.</p>
     <p class="free">Alltid gratis för köpare. Har ni en fabrik? Nå köpare ni inte har i dag, gratis till augusti 2027.</p>
   </div>
@@ -68,7 +68,7 @@ export const LANDING = `
     <div style="max-width:760px">
       <h2 class="h2">Det som skiljer fabrikerna åt</h2>
       <p>Fabrikerna skiljer sig i när de har plats i produktionen, i avstånd till projektet, i klimatavtryck och i kvalitet. I varje svar ser ni det som går att mäta: leveransveckor, avstånd till projektet, CO2 för element och transport, klimatnivå och EPD. Kvaliteten bedömer ni som i dag, när ni har valt fabrik och fått fast offert.</p>
-      <p>Avståndet märks i både pris och utsläpp. Samma betong från en fabrik nära projektet ger kortare transporter, lägre utsläpp och oftast lägre pris.</p>
+      <p>Avståndet märks i både pris och utsläpp. En fabrik nära projektet ger kortare transporter, lägre utsläpp från transporten och oftast lägre pris.</p>
     </div>
   </div>
 </section>
@@ -78,7 +78,7 @@ export const LANDING = `
     <div>
       <p class="kick">Nära och klimat</p>
       <h2 class="h2">Nära är bra för ekonomin och miljön</h2>
-      <p>Betongelement är tunga. Samma betong från en fabrik nära ger lägre kostnad och lägre utsläpp än från en fabrik långt bort. Klimatkraven på stommen växer också, med klimatdeklaration vid bygglov, Miljöbyggnad och Svanen.</p>
+      <p>Betongelement är tunga, så varje mil transport kostar pengar och ger utsläpp. Klimatkraven på stommen växer också, med klimatdeklaration vid bygglov, Miljöbyggnad och Svanen.</p>
       <p>Därför visar varje svar km, CO2 för element och transport, fabrikens klimatnivå och om den har en miljövarudeklaration (EPD). Lägst pris levererat kommer först; vid samma pris hamnar lägst klimatpåverkan först. Ställer ni klimatkrav hamnar svar som inte når kraven sist.</p>
       <p>För fabrikerna blir det marknadsföring av miljöinvesteringarna: klimatförbättrad betong, EPD, ISO-certifiering och fossilfria transporter syns där köparna jämför. Fabriker utan EPD visas med Boverkets generiska värde, så alla kan vara med.</p>
     </div>
