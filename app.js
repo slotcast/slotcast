@@ -36,6 +36,11 @@ async function geocode(text) { if (!text) return null; try { const { data } = aw
 async function roadKm(a, b) { if (!a?.lat || !b?.lat) return null; const k = [a.lat, a.lng, b.lat, b.lng].join(','); if (k in kmCache) return kmCache[k]; try { const { data } = await sb.functions.invoke('karta', { body: { action: 'route', from: { lat: a.lat, lng: a.lng }, to: { lat: b.lat, lng: b.lng } } }); kmCache[k] = data?.found ? data.km : null; } catch { kmCache[k] = null; } return kmCache[k]; }
 const STAIRS_PER_LOAD = 5, LOAD_TON = 20; // trappor tar plats snarare än vikt: räkna hela lass om cirka 20 ton
 const LAYERED = ['Sandwichvägg','Sockel'], WALLS = ['Sandwichvägg','Massiv vägg','Sockel'];
+// Sandwichvägg och sockel: innerskiva, isolering och ytterskiva väljs i listor (mm), med "Annat mått" för undantag
+const SKIKT = { l1: [60, 70, 80, 100, 120, 150, 180, 200, 250], l2: [50, 80, 100, 120, 150, 170, 200, 220, 250, 300], l3: [50, 60, 70, 80, 100] };
+const skiktField = (c, lbl) => `<div><label>${lbl} (mm)</label><select class="${c}s"><option value="">Välj</option>${SKIKT[c].map(x => `<option value="${x}">${x}</option>`).join('')}<option value="x">Annat mått</option></select><input class="${c}" type="number" min="0" placeholder="mm" style="margin-top:6px;display:none"></div>`;
+const skiktSet = (d, c, v) => { const s = d.querySelector('.' + c + 's'), i = d.querySelector('.' + c); if (!s || v == null || v === '') return; if (SKIKT[c].includes(+v)) s.value = String(+v); else { s.value = 'x'; i.value = v; i.style.display = ''; } };
+const skiktVal = (d, c) => { const s = d.querySelector('.' + c + 's'); if (!s) return +d.querySelector('.' + c)?.value || null; return +(s.value === 'x' ? d.querySelector('.' + c).value : s.value) || null; };
 const ROLES = {fabrik:'Fabrik', kopare:'Köpare', bada:'Fabrik och köpare'};
 const STATUS = {ny:'Ny', verifierad:'Verifierad', avstangd:'Avstängd'};
 // Klimat: Svensk Betongs nivåer för klimatförbättrad betong (nivå 1–4 = 10–40 % under typvärdet, nivå 5 = halverad, nivå 6 = 60 % lägre).
@@ -314,9 +319,10 @@ async function vNew(el) {
   <div id="nerr" class="err"></div><p><button class="btn" id="send">${R0 ? 'Spara ändringar' : 'Skicka förfrågan'}</button>${R0 ? ' <button class="lnk" id="cancel">Avbryt</button>' : ''}</p></div>`;
   const removedIds = [];
   const lines = $('lines');
+  lines.addEventListener('change', ev => { if (!ev.target.matches('.l1s, .l2s, .l3s')) return; const i = ev.target.nextElementSibling; i.style.display = ev.target.value === 'x' ? '' : 'none'; if (ev.target.value === 'x') i.focus(); });
   const kb = p => p === 'Balkong' ? `<div class="row"><div><label>Yta per balkong (m²)</label><input class="lba" type="number" min="0.5" step="0.1"></div><div><label>Antal balkonger</label><input class="lbn" type="number" min="1"></div><div><label>Plattjocklek (mm), för vikt</label><input class="lbt" type="number" min="50" value="220"></div></div>`
     : p === 'Trappa' ? `<div class="row"><div><label>Antal trappor</label><input class="ltn" type="number" min="1"></div><div><label>Höjd per trappa (mm)</label><input class="lth" type="number" min="500" step="10" placeholder="t.ex. 2800"></div><div><label>Kravställning (valfri)</label><input class="lk" placeholder="t.ex. rak, 1 200 mm bred"></div></div>`
-    : LAYERED.includes(p) ? `<div class="row"><div><label>Innerskiva (mm)</label><input class="l1" type="number" min="1"></div><div><label>Isolering (mm)</label><input class="l2" type="number" min="0"></div><div><label>Ytterskiva (mm)</label><input class="l3" type="number" min="1"></div></div>`
+    : LAYERED.includes(p) ? `<div class="row">${skiktField('l1', 'Innerskiva')}${skiktField('l2', 'Isolering')}${skiktField('l3', 'Ytterskiva')}</div>`
     : SUBS[p] ? `<div class="row"><div style="flex:0 1 220px"><label>Typ</label><select class="ls">${SUBS[p].map(o => `<option>${esc(o)}</option>`).join('')}</select></div><div><label>Kravställning (mm)</label><input class="lk" placeholder="t.ex. 50"></div></div>`
     : `<label>Kravställning (mm)</label><input class="lk" placeholder="t.ex. 200">`;
   const add = pre => {
@@ -340,7 +346,7 @@ async function vNew(el) {
       set('.lu', pre.unit === 'st' ? 'm2' : pre.unit); set('.lm', pre.qty); set('.lh', pre.height_mm); set('.le', pre.elements); set('.la', pre.arm);
       if (pre.product === 'Balkong') { set('.lba', pre.elements ? Math.round(pre.qty / pre.elements * 10) / 10 : ''); set('.lbn', pre.elements); set('.lbt', pre.concrete_mm); }
       else if (pre.product === 'Trappa') { set('.ltn', pre.qty); set('.lth', pre.height_mm); set('.lk', pre.spec); }
-      else if (LAYERED.includes(pre.product)) { set('.l1', pre.t1); set('.l2', pre.t2); set('.l3', pre.t3); }
+      else if (LAYERED.includes(pre.product)) { skiktSet(d, 'l1', pre.t1); skiktSet(d, 'l2', pre.t2); skiktSet(d, 'l3', pre.t3); }
       else if (SUBS[pre.product]) { const sub = subOf(pre); set('.ls', sub); set('.lk', (pre.spec || '').slice(sub.length).replace(/^\s*·\s*/, '').replace(/\s*mm$/, '')); set('.lt', pre.concrete_mm); }
       else { set('.lk', (pre.spec || '').replace(/\s*mm$/, '')); set('.lt', pre.concrete_mm); }
       if (pre.unit === 'lm') q('.lhr').textContent = 'krävs vid lm';
@@ -361,7 +367,7 @@ async function vNew(el) {
     const out = [...lines.querySelectorAll('.ln')].map(d => { const q = c => d.querySelector(c); const p = q('.lp').value; const n = { _id: d.dataset.id || null, product: p, unit: q('.lu').value, qty: +q('.lm').value, height_mm: +q('.lh').value || null, elements: +q('.le').value || null, arm: WALLS.includes(p) ? (+String(q('.la').value).replace(',', '.') || null) : null };
       if (p === 'Balkong') { const a = +String(q('.lba').value).replace(',', '.') || 0, c = +q('.lbn').value || 0; Object.assign(n, { unit: 'm2', qty: Math.round(a * c * 10) / 10, elements: c || null, height_mm: null, arm: null, concrete_mm: +q('.lbt').value || MM[p], spec: a ? a.toLocaleString('sv-SE') + ' m² per balkong' : null }); return n; }
       if (p === 'Trappa') { const c = +q('.ltn').value || 0; Object.assign(n, { unit: 'st', qty: c, elements: c || null, height_mm: +q('.lth').value || null, arm: null, spec: q('.lk').value.trim() || null }); return n; }
-      if (LAYERED.includes(p)) { n.t1 = +q('.l1').value || null; n.t2 = +q('.l2').value || null; n.t3 = +q('.l3').value || null; n.spec = `${n.t1 || 0} + ${n.t2 || 0} + ${n.t3 || 0} mm`; }
+      if (LAYERED.includes(p)) { n.t1 = skiktVal(d, 'l1'); n.t2 = skiktVal(d, 'l2'); n.t3 = skiktVal(d, 'l3'); n.spec = `${n.t1 || 0} + ${n.t2 || 0} + ${n.t3 || 0} mm`; }
       else { n.spec = q('.lk').value.trim() || null; if (n.spec && /^[\d\s+,.]+$/.test(n.spec)) n.spec += ' mm'; if (SUBS[p]) n.spec = q('.ls').value + (n.spec ? ' · ' + n.spec : ''); n.concrete_mm = +q('.lt').value || MM[p]; }
       return n; });
     if (!out.length && !(R0 && lines.children.length)) { e.textContent = 'Lägg till minst en produktrad.'; return; }
