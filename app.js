@@ -18,6 +18,7 @@ const REGIONS = {
 };
 const CITIES = Object.assign({}, ...Object.values(REGIONS));
 const PRODUCTS = ['Sandwichvägg','Massiv vägg','Sockel','Plattbärlag','Håldäck','Balkong','Trappa'];
+// Betong i mm för vikt och omräkning av EPD per m²; sandwichvägg = innerskiva 150 + ytterskiva 80, sockel = 100 + 50. Isolering ingår inte.
 const MM = {'Sandwichvägg':230,'Massiv vägg':200,'Sockel':150,'Plattbärlag':50,'Håldäck':130,'Balkong':220};
 const SPECIAL = ['Balkong','Trappa'];
 const SUBS = {'Plattbärlag':['Filigran','Massiv (RD-platta)']};
@@ -36,9 +37,14 @@ async function geocode(text) { if (!text) return null; try { const { data } = aw
 async function roadKm(a, b) { if (!a?.lat || !b?.lat) return null; const k = [a.lat, a.lng, b.lat, b.lng].join(','); if (k in kmCache) return kmCache[k]; try { const { data } = await sb.functions.invoke('karta', { body: { action: 'route', from: { lat: a.lat, lng: a.lng }, to: { lat: b.lat, lng: b.lng } } }); kmCache[k] = data?.found ? data.km : null; } catch { kmCache[k] = null; } return kmCache[k]; }
 const STAIRS_PER_LOAD = 5, LOAD_TON = 20; // trappor tar plats snarare än vikt: räkna hela lass om cirka 20 ton
 const LAYERED = ['Sandwichvägg','Sockel'], WALLS = ['Sandwichvägg','Massiv vägg','Sockel'];
+// Sandwichvägg och sockel: innerskiva, isolering och ytterskiva väljs i listor (mm), med "Annat mått" för undantag
+const SKIKT = { l1: [60, 70, 80, 100, 120, 150, 180, 200, 250], l2: [50, 80, 100, 120, 150, 170, 200, 220, 250, 300], l3: [50, 60, 70, 80, 100] };
+const skiktField = (c, lbl) => `<div><label>${lbl} (mm)</label><select class="${c}s"><option value="">Välj</option>${SKIKT[c].map(x => `<option value="${x}">${x}</option>`).join('')}<option value="x">Annat mått</option></select><input class="${c}" type="number" min="0" placeholder="mm" style="margin-top:6px;display:none"></div>`;
+const skiktSet = (d, c, v) => { const s = d.querySelector('.' + c + 's'), i = d.querySelector('.' + c); if (!s || v == null || v === '') return; if (SKIKT[c].includes(+v)) s.value = String(+v); else { s.value = 'x'; i.value = v; i.style.display = ''; } };
+const skiktVal = (d, c) => { const s = d.querySelector('.' + c + 's'); const v = !s ? +d.querySelector('.' + c)?.value : +(s.value === 'x' ? d.querySelector('.' + c).value : s.value); return v > 0 ? Math.round(v) : null; };
 const ROLES = {fabrik:'Fabrik', kopare:'Köpare', bada:'Fabrik och köpare'};
 const STATUS = {ny:'Ny', verifierad:'Verifierad', avstangd:'Avstängd'};
-// Klimat: Svensk Betongs nivåer för klimatförbättrad betong (nivå 1–4 = 10–40 % under typvärdet, nivå 5 = halverad, nivå 6 = 60 % lägre).
+// Klimat: nivå 1–4 följer Svensk Betongs vägledning (10, 20, 30 resp. 40 % eller mer under typvärdet). Nivå 5 (50 %) och nivå 6 (60 %) finns inte i vägledningen men används av branschen; Slotcast har lagt till dem.
 // Nivån räknas fram ur fabrikens EPD-värde; utan EPD finns ingen nivå.
 const LVL = [['', 'Ej angivet'], ['0', 'Typvärde, ingen klimatförbättring'], ['1', 'Nivå 1 (−10 %)'], ['2', 'Nivå 2 (−20 %)'], ['3', 'Nivå 3 (−30 %)'], ['4', 'Nivå 4 (−40 %)'], ['5', 'Nivå 5 (−50 %)'], ['6', 'Nivå 6 (−60 %)']];
 const lvlOpts = (sel, max) => LVL.filter(([v]) => v === '' || max == null || +v <= max).map(([v, t]) => `<option value="${v}" ${String(sel ?? '') === v ? 'selected' : ''}>${t}</option>`).join('');
@@ -48,7 +54,7 @@ const GWPU = { ton: 'per ton', m3: 'per m³', m2: 'per m²' };
 // Typvärden per produkt, kg CO2e per ton A1–A3 (Svensk Betong, Vägledning klimatförbättrad betong utg. 2, tabell 3).
 // Massiv vägg = Väggar (RV), sockel räknas som sandwichvägg, plattbärlag (filigran och RD-platta) = 185.
 const TYP = { 'Sandwichvägg': 235, 'Massiv vägg': 155, 'Sockel': 235, 'Plattbärlag': 185, 'Håldäck': 135, 'Balkong': 210, 'Trappa': 210 };
-// Boverkets generiska värde utan EPD: typvärdet gånger 1,25 (konservativt).
+// Generiskt värde utan EPD: typvärdet gånger 1,25. Boverkets konservativa värden ligger cirka 25 % över genomsnitt; Boverkets egna värden per produkt kan avvika något.
 const GEN = Object.fromEntries(Object.entries(TYP).map(([p, v]) => [p, Math.round(v * 1.25)]));
 const ISO = ['9001', '14001', '45001'];
 const ISOT = { '9001': 'ISO 9001 kvalitet', '14001': 'ISO 14001 miljö', '45001': 'ISO 45001 arbetsmiljö' };
@@ -261,11 +267,11 @@ async function vProfile(el) {
   <div>${ISO.map(x => `<label class="chk"><input type="checkbox" class="iso" value="${x}" ${(o.iso || []).includes(x) ? 'checked' : ''}>${ISOT[x]}</label>`).join('')}</div>
   <p class="sub" style="margin:4px 0 0">Visas för köparen i era svar.</p>
   <h3 style="margin-top:16px">Klimat (frivilligt)</h3>
-  <p class="sub" style="margin:4px 0 8px">Har ni en EPD? Fyll i klimatpåverkan för tillverkningen (A1–A3, raden GWP-GHG, annars GWP-total), helst per ton. Slotcast räknar fram er klimatnivå enligt Svensk Betongs vägledning. Har ni ingen EPD kan ni lämna raden tom; då visas Boverkets generiska värde för produkten. <a href="#vagledning" target="_blank" rel="noopener">Hur får vi en EPD? Läs vägledningen.</a></p>
+  <p class="sub" style="margin:4px 0 8px">Har ni en EPD? Fyll i klimatpåverkan för tillverkningen (A1–A3, raden GWP-GHG, annars GWP-total), helst per ton. Slotcast räknar fram er klimatnivå enligt Svensk Betongs vägledning (nivå 1–4, och nivå 5–6 som Slotcast har lagt till). Har ni ingen EPD kan ni lämna raden tom; då visas ett generiskt värde för produkten. <a href="#vagledning" target="_blank" rel="noopener">Hur får vi en EPD? Läs vägledningen.</a></p>
   <div class="scroll"><table><thead><tr><th>Produkt</th><th>Klimatpåverkan A1–A3, kg CO2e</th><th>Enhet</th><th>Klimatnivå</th><th class="num">Typvärde / generiskt, kg per ton</th><th>EPD-registreringsnummer</th><th>Länk till EPD</th></tr></thead><tbody>
   ${PRODUCTS.map(x => { const g = (o.climate || {})[x] || {}; return `<tr class="gw" data-p="${esc(x)}"><td>${esc(x)}</td><td><input class="gv" type="number" min="0" step="0.1" value="${esc(g.v ?? '')}" placeholder="tomt = generiskt"></td><td><select class="gu" style="min-width:110px">${Object.entries(GWPU).map(([k, t]) => `<option value="${k}" ${(g.u || 'ton') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td class="cl"></td><td class="num sub">${TYP[x]} / ${GEN[x]}</td><td><input class="gr" value="${esc(g.reg || '')}" placeholder="t.ex. EPD-IES-0012345"></td><td><input class="gl" value="${esc(g.link || '')}" placeholder="https://"></td></tr>`; }).join('')}
   </tbody></table></div>
-  <p class="sub" style="margin:6px 0 0">Typvärdet är vad en vanlig betong av produkten brukar ha. Generiskt värde är typvärdet plus 25 % och används när EPD saknas. Länken till er EPD visas för köparen när ni har valts.</p>
+  <p class="sub" style="margin:6px 0 0">Typvärdet är vad en vanlig betong av produkten brukar ha. Generiskt värde är typvärdet plus 25 % (Boverkets påslag för konservativa värden) och används när EPD saknas. Per m² räknar Slotcast om till per ton med en typisk elementtjocklek (sandwichvägg 150 + 80 mm betong, sockel 100 + 50 mm), så ange helst per ton. Per m³ gäller färdigt element inklusive armering, inte enbart betongmassan. Länken till er EPD visas för köparen när ni har valts.</p>
   <div style="display:none"><input id="t30" type="number" value="${esc(o.t30)}"><input id="t300" type="number" value="${esc(o.t300)}"></div></div>
   <div id="perr" class="err"></div><p><button class="btn" id="psave">Spara profil</button></p></div>
   <div class="card"><h3>Lösenord</h3><div class="row" style="margin-top:8px"><div><label for="np2">Nytt lösenord</label><input id="np2" type="password" autocomplete="new-password"></div></div><div id="pwerr" class="err"></div><p><button class="btn2" id="pwsave">Byt lösenord</button></p></div>`;
@@ -314,9 +320,10 @@ async function vNew(el) {
   <div id="nerr" class="err"></div><p><button class="btn" id="send">${R0 ? 'Spara ändringar' : 'Skicka förfrågan'}</button>${R0 ? ' <button class="lnk" id="cancel">Avbryt</button>' : ''}</p></div>`;
   const removedIds = [];
   const lines = $('lines');
+  lines.addEventListener('change', ev => { if (!ev.target.matches('.l1s, .l2s, .l3s')) return; const i = ev.target.nextElementSibling; i.style.display = ev.target.value === 'x' ? '' : 'none'; if (ev.target.value === 'x') i.focus(); });
   const kb = p => p === 'Balkong' ? `<div class="row"><div><label>Yta per balkong (m²)</label><input class="lba" type="number" min="0.5" step="0.1"></div><div><label>Antal balkonger</label><input class="lbn" type="number" min="1"></div><div><label>Plattjocklek (mm), för vikt</label><input class="lbt" type="number" min="50" value="220"></div></div>`
     : p === 'Trappa' ? `<div class="row"><div><label>Antal trappor</label><input class="ltn" type="number" min="1"></div><div><label>Höjd per trappa (mm)</label><input class="lth" type="number" min="500" step="10" placeholder="t.ex. 2800"></div><div><label>Kravställning (valfri)</label><input class="lk" placeholder="t.ex. rak, 1 200 mm bred"></div></div>`
-    : LAYERED.includes(p) ? `<div class="row"><div><label>Innerskiva (mm)</label><input class="l1" type="number" min="1"></div><div><label>Isolering (mm)</label><input class="l2" type="number" min="0"></div><div><label>Ytterskiva (mm)</label><input class="l3" type="number" min="1"></div></div>`
+    : LAYERED.includes(p) ? `<div class="row">${skiktField('l1', 'Innerskiva')}${skiktField('l2', 'Isolering')}${skiktField('l3', 'Ytterskiva')}</div>`
     : SUBS[p] ? `<div class="row"><div style="flex:0 1 220px"><label>Typ</label><select class="ls">${SUBS[p].map(o => `<option>${esc(o)}</option>`).join('')}</select></div><div><label>Kravställning (mm)</label><input class="lk" placeholder="t.ex. 50"></div></div>`
     : `<label>Kravställning (mm)</label><input class="lk" placeholder="t.ex. 200">`;
   const add = pre => {
@@ -340,7 +347,7 @@ async function vNew(el) {
       set('.lu', pre.unit === 'st' ? 'm2' : pre.unit); set('.lm', pre.qty); set('.lh', pre.height_mm); set('.le', pre.elements); set('.la', pre.arm);
       if (pre.product === 'Balkong') { set('.lba', pre.elements ? Math.round(pre.qty / pre.elements * 10) / 10 : ''); set('.lbn', pre.elements); set('.lbt', pre.concrete_mm); }
       else if (pre.product === 'Trappa') { set('.ltn', pre.qty); set('.lth', pre.height_mm); set('.lk', pre.spec); }
-      else if (LAYERED.includes(pre.product)) { set('.l1', pre.t1); set('.l2', pre.t2); set('.l3', pre.t3); }
+      else if (LAYERED.includes(pre.product)) { skiktSet(d, 'l1', pre.t1); skiktSet(d, 'l2', pre.t2); skiktSet(d, 'l3', pre.t3); }
       else if (SUBS[pre.product]) { const sub = subOf(pre); set('.ls', sub); set('.lk', (pre.spec || '').slice(sub.length).replace(/^\s*·\s*/, '').replace(/\s*mm$/, '')); set('.lt', pre.concrete_mm); }
       else { set('.lk', (pre.spec || '').replace(/\s*mm$/, '')); set('.lt', pre.concrete_mm); }
       if (pre.unit === 'lm') q('.lhr').textContent = 'krävs vid lm';
@@ -361,12 +368,12 @@ async function vNew(el) {
     const out = [...lines.querySelectorAll('.ln')].map(d => { const q = c => d.querySelector(c); const p = q('.lp').value; const n = { _id: d.dataset.id || null, product: p, unit: q('.lu').value, qty: +q('.lm').value, height_mm: +q('.lh').value || null, elements: +q('.le').value || null, arm: WALLS.includes(p) ? (+String(q('.la').value).replace(',', '.') || null) : null };
       if (p === 'Balkong') { const a = +String(q('.lba').value).replace(',', '.') || 0, c = +q('.lbn').value || 0; Object.assign(n, { unit: 'm2', qty: Math.round(a * c * 10) / 10, elements: c || null, height_mm: null, arm: null, concrete_mm: +q('.lbt').value || MM[p], spec: a ? a.toLocaleString('sv-SE') + ' m² per balkong' : null }); return n; }
       if (p === 'Trappa') { const c = +q('.ltn').value || 0; Object.assign(n, { unit: 'st', qty: c, elements: c || null, height_mm: +q('.lth').value || null, arm: null, spec: q('.lk').value.trim() || null }); return n; }
-      if (LAYERED.includes(p)) { n.t1 = +q('.l1').value || null; n.t2 = +q('.l2').value || null; n.t3 = +q('.l3').value || null; n.spec = `${n.t1 || 0} + ${n.t2 || 0} + ${n.t3 || 0} mm`; }
+      if (LAYERED.includes(p)) { n.t1 = skiktVal(d, 'l1'); n.t2 = skiktVal(d, 'l2'); n.t3 = skiktVal(d, 'l3'); n.spec = `${n.t1 || 0} + ${n.t2 || 0} + ${n.t3 || 0} mm`; }
       else { n.spec = q('.lk').value.trim() || null; if (n.spec && /^[\d\s+,.]+$/.test(n.spec)) n.spec += ' mm'; if (SUBS[p]) n.spec = q('.ls').value + (n.spec ? ' · ' + n.spec : ''); n.concrete_mm = +q('.lt').value || MM[p]; }
       return n; });
     if (!out.length && !(R0 && lines.children.length)) { e.textContent = 'Lägg till minst en produktrad.'; return; }
     if (out.some(l => !(l.qty > 0) || !(l.elements > 0))) { e.textContent = 'Ange mängd och antal på varje rad (yta och antal för balkonger, antal för trappor).'; return; }
-    if (out.some(l => LAYERED.includes(l.product) && !(l.t1 > 0 && l.t3 > 0))) { e.textContent = 'Ange innerskiva och ytterskiva i mm på sandwich- och sockelrader.'; return; }
+    if (out.some(l => LAYERED.includes(l.product) && !(l.t1 > 0 && l.t2 > 0 && l.t3 > 0))) { e.textContent = 'Välj innerskiva, isolering och ytterskiva (mm) på sandwich- och sockelrader.'; return; }
     if (out.some(l => l.product === 'Trappa' && !(l.height_mm > 0))) { e.textContent = 'Ange höjd per trappa i mm.'; return; }
     if (out.some(l => l.unit === 'lm' && !(l.height_mm > 0))) { e.textContent = 'Ange elementhöjd på rader där mängden är i lm.'; return; }
     if (!val('dc')) { e.textContent = 'Välj närmaste ort i listan.'; return; }
@@ -426,7 +433,7 @@ async function vMine(el) {
             <div><span>Transport</span>${x.hasT ? fmt(x.tm2) + ' kr/' + U(l) + ' (estimat)' : 'ej angiven'}</div>
             <div><span>Avstånd</span>${a.km != null ? fmt(a.km) + ' km' : '–'}</div>
             <div><span>Leveransveckor</span>${wl(a.week_from)}–${wl(a.week_to)}</div>
-            <div><span>CO2 element* (A1–A3)</span>${x.el.t != null ? x.el.t.toLocaleString('sv-SE') + ' ton, ' + (x.el.src === 'EPD' ? 'EPD' : 'generiskt (Boverket)') : '–'}</div>
+            <div><span>CO2 element* (A1–A3)</span>${x.el.t != null ? x.el.t.toLocaleString('sv-SE') + ' ton, ' + (x.el.src === 'EPD' ? 'EPD' : 'generiskt (typvärde + 25 %)') : '–'}</div>
             <div><span>CO2 transport* (A4)</span>${x.co2 != null ? x.co2.toLocaleString('sv-SE') + ' ton, ' + esc((VEH[a.vehicle] || VEH.diesel).t) : '–'}</div>
             <div><span>Klimatnivå*</span>${esc(lvlTxt(a.climate_level))}</div>
             <div><span>EPD</span>${a.has_epd ? 'Ja' : 'Generiskt värde'}</div>
@@ -438,7 +445,7 @@ async function vMine(el) {
         h += `<div class="scroll"><table class="eval"><thead><tr><th>Fabrik</th><th class="num">Kr/${U(l)} levererat</th><th class="num">Totalt kr</th><th class="num">CO2 totalt, ton*</th><th>Leverans enligt önskemål</th><th></th></tr></thead><tbody>
         ${full.length ? `<tr class="grp"><td colspan="6">Hela leveransen</td></tr>` + full.map(row).join('') : ''}
         ${part.length ? `<tr class="grp"><td colspan="6">Delleverans</td></tr>` + part.map(row).join('') : ''}
-        </tbody></table></div><p class="sub" style="margin-top:6px">* CO2 och klimatnivå är beräkningar utifrån fabrikernas egna uppgifter, Svensk Betongs typvärden och Boverkets generiska värden. Slotcast har inte kontrollerat uppgifterna och ansvarar inte för dem; varje fabrik ansvarar för det den har lagt in. Använd EPD:n och fabrikens offert, inte tabellen, i er klimatdeklaration. <a href="#vagledning" target="_blank" rel="noopener">Om värdena</a></p>`;
+        </tbody></table></div><p class="sub" style="margin-top:6px">* CO2 och klimatnivå är beräkningar utifrån fabrikernas egna uppgifter, Svensk Betongs typvärden och generiska värden (typvärdet plus 25 %, som Boverkets konservativa värden). Slotcast har inte kontrollerat uppgifterna och ansvarar inte för dem; varje fabrik ansvarar för det den har lagt in. Använd EPD:n och fabrikens offert, inte tabellen, i er klimatdeklaration. <a href="#vagledning" target="_blank" rel="noopener">Om värdena</a></p>`;
       }
       else h += '<p class="sub">Inga svar ännu.</p>';
       if (!l.chosen_org_id && stalled.has(l.id)) h += '<div class="note">Vi följer upp den här raden personligen och hör av oss till er.</div>';
