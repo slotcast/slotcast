@@ -6,8 +6,8 @@ export const LANDING = `
     <p class="kick">Marknadsplatsen för betongelement</p>
     <h1 class="big">Betongelement nära ert projekt, från en fabrik som möter era miljökrav</h1>
     <p class="lead">Fler fabriker att välja bland. Få svar från prefabfabriker ni kanske aldrig har anlitat, eller inte har jobbat med på länge. En fabrik nära ger kortare transporter, vilket sänker både kostnaden och utsläppen. Har ni klimatkrav ser ni också fabrikens klimatnivå, EPD och elementens CO2 i varje svar.</p>
-    <p class="lead">Väggar och socklar från närmaste fabrik. Balkonger och trappor från specialister i Sverige, Danmark och Polen. Plattbärlag och håldäck till bästa pris levererat.</p>
-    <p class="free">Alltid gratis för köpare. Har ni en fabrik? Nå köpare ni inte har i dag, gratis till augusti 2027.</p>
+    <p class="lead">Väggar och socklar från närmaste fabrik. Balkonger och trappor från specialister. Plattbärlag och håldäck till bästa pris levererat.</p>
+    <p class="free">Alltid gratis för köpare. Har ni en fabrik? Nå köpare ni inte har i dag, gratis i fyra månader.</p>
   </div>
   <div id="authwrap" class="hero-auth"></div>
 </div></section>
@@ -18,7 +18,7 @@ export const LANDING = `
     <div class="pane">
       <p class="kick">Offert</p>
       <h3 class="h3">Pris, närhet och klimat i samma jämförelse</h3>
-      <p>Förfrågan går anonymt till fabriker nära projektet som tillverkar produkten. Har en fabrik plats i produktionen svarar den. Är den fullbelagd svarar den inte, och då vidgas området stegvis till fler fabriker. Har ni bråttom är det därför ni snabbt når en fabrik som kan leverera.</p>
+      <p>Förfrågan går anonymt till fabriker nära projektet som tillverkar produkten. Har en fabrik plats i produktionen svarar den. Är den fullbelagd svarar den inte. Har ni bråttom, är det därför ni snabbt når en fabrik som kan leverera.</p>
       <p>Svaren visas med pris levererat, km, CO2 för element och transport, klimatnivå och EPD. Lägst pris levererat syns först. Oavsett var fabriken ligger är det totalpriset som vinner, och närhet vinner oftast. Till det kommer CO2: vid samma pris vinner lägst klimatpåverkan.</p>
       <button class="btn" data-reg="kopare">Begär offert</button>
     </div>
@@ -78,7 +78,7 @@ export const LANDING = `
     <div>
       <p class="kick">Nära och klimat</p>
       <h2 class="h2">Nära är bra för ekonomin och miljön</h2>
-      <p>Betongelement är tunga, så varje mil transport kostar pengar och ger utsläpp. Klimatkraven på stommen växer också, med klimatdeklaration vid bygglov, Miljöbyggnad och Svanen.</p>
+      <p>Betongelement väger mycket, så varje mil transport kostar pengar och ger utsläpp. Klimatkraven på stommen växer också, med klimatdeklaration vid bygglov, Miljöbyggnad och Svanen.</p>
       <p>Därför visar varje svar km, CO2 för element och transport, fabrikens klimatnivå och om den har en miljövarudeklaration (EPD). Lägst pris levererat kommer först; vid samma pris hamnar lägst klimatpåverkan först. Ställer ni klimatkrav hamnar svar som inte når kraven sist.</p>
       <p>För fabrikerna blir det marknadsföring av miljöinvesteringarna: klimatförbättrad betong, EPD, ISO-certifiering och fossilfria transporter syns där köparna jämför. Fabriker utan EPD visas med Boverkets generiska värde, så alla kan vara med.</p>
     </div>
@@ -98,22 +98,22 @@ export const LANDING = `
 <section class="cta"><div class="wrap cta-in">
   <div>
     <h2 class="h2">Gå med nu, så sparar du mer</h2>
-    <p>Alltid gratis för köpare. Gratis för fabriker till augusti 2027; ju tidigare er fabrik går med, desto fler gratis månader. Därefter ett abonnemang från cirka 3 500 kr i månaden, som stiger med hur mycket affärer fabriken gör. Ingen provision.</p>
+    <p>Alltid gratis för köpare. Gratis för fabriker i fyra månader. Därefter ett abonnemang från 995 kr i månaden, som stiger med hur mycket affärer fabriken gör. Ingen provision.</p>
   </div>
   <div class="cta-b"><button class="btn2" data-reg="kopare">Skapa konto som köpare</button><button class="btn3" data-reg="fabrik">Anslut er fabrik</button></div>
 </div></section>
 
 <section class="wrap blk faq">
   <h2 class="h2">Vanliga frågor</h2>
-  <details><summary>Kostar det något?</summary><p>Köpare betalar ingenting. Fabriker är med gratis till augusti 2027 och betalar sedan ett abonnemang från cirka 3 500 kr i månaden, som stiger med hur mycket affärer fabriken gör. Ingen provision.</p></details>
+  <details><summary>Kostar det något?</summary><p>Köpare betalar ingenting. Fabriker är med gratis i fyra månader och betalar sedan ett abonnemang från 995 kr i månaden, som stiger med hur mycket affärer fabriken gör. Ingen provision.</p></details>
   <details><summary>Hur exakta är priserna i första svaret?</summary><p>Det är riktpriser, byggda på det köparen har angett. Fast pris lämnar fabriken på ritningarna när köparen har valt den. Ligger fasta offerten för långt från riktpriset utan rimliga förklaringar får fabriken sämre ranking.</p></details>
   <details><summary>Vem ser vad?</summary><p>Fabrikerna ser en anonym förfrågan. Köparen ser svaren utan fabrikernas namn. Konkurrerande fabriker ser aldrig varandras svar, som vid vanliga offertförfrågningar. Namn och kontaktuppgifter släpps när köparen väljer fabrik.</p></details>
-  <details><summary>Behöver fabriken ange ledig kapacitet?</summary><p>Nej. I profilen anger fabriken sin ungefärliga kapacitet i m² per vecka, men inte när den har ledigt. Fabriken svarar på de förfrågningar den vill ha. Är den fullbelagd svarar den inte, och förfrågan går vidare till fabriker längre bort.</p></details>
-  <details><summary>Vilka fabriker får min förfrågan?</summary><p>Fabriker som tillverkar produkten och ligger nära projektet. Kommer det för få svar som uppfyller kraven vidgas området stegvis. Fabrikerna svarar inom sju dagar.</p></details>
+  <details><summary>Behöver fabriken ange ledig kapacitet?</summary><p>Nej. I profilen anger fabriken sin ungefärliga kapacitet i m² per vecka, men inte när den har ledigt. Fabriken svarar på de förfrågningar den vill ha. Är den fullbelagd svarar den inte.</p></details>
+  <details><summary>Vilka fabriker får min förfrågan?</summary><p>Fabriker som tillverkar produkten och ligger nära projektet. Kommer det färre än 3 svar som uppfyller kraven vidgas området stegvis. Fabrikerna svarar inom sju arbetsdagar.</p></details>
   <details><summary>Hur snabbt kan elementen levereras?</summary><p>Det avgör fabriken. Fabriker behöver oftast tillverkningsritningar 6–8 veckor före produktion, så akuta förfrågningar fungerar bäst när ritningarna är klara.</p></details>
   <details><summary>Vem ansvarar för transporten?</summary><p>Köparen och fabriken, som i dag. Fabriken anger sin transportkostnad i svaret; lämnas den tom visas priset exklusive transport. Köparen ser km och transportens CO2 för varje svar.</p></details>
-  <details><summary>Hur visas klimatpåverkan?</summary><p>Varje svar visar CO2 för element (ur fabrikens EPD, annars generiskt värde), transport och totalt, fabrikens klimatnivå och om den har EPD. Vid samma pris hamnar lägst CO2 totalt först. Köparen kan också ange lägsta klimatnivå och om EPD krävs; först då markeras svar som inte når kraven.</p></details>
-  <details><summary>Hur räknas avståndet?</summary><p>Som vägavstånd för lastbil mellan fabrikens adress och projektets adress, från en karttjänst. Saknas adressen räknas avståndet från orten.</p></details>
+  <details><summary>Hur visas klimatpåverkan?</summary><p>Varje svar visar CO2 för element (ur fabrikens EPD, annars generiskt värde), transport och totalt, fabrikens klimatnivå och om den har EPD. Vid samma pris hamnar lägst CO2 totalt först. Köparen kan också ange lägsta klimatnivå och om EPD krävs; svar som når kraven kommer då först.</p></details>
+  <details><summary>Hur räknas avståndet?</summary><p>Som vägavstånd för lastbil mellan fabrikens adress och projektets adress, från en karttjänst. Saknas adressen räknas avståndet till orten.</p></details>
   <details><summary>Kan vi ladda upp ritningar?</summary><p>Uppladdning av ritningar och underlag kommer snart. Tills vidare skickar ni underlaget direkt till fabriken när ni har valt den.</p></details>
   <details><summary>Måste fabriken ha en EPD?</summary><p>Nej. Utan EPD används Boverkets generiska värde, som är satt cirka 25 % över medel. Med en egen EPD syns fabrikens verkliga, oftast lägre, klimatpåverkan, och köparen kan föra över siffran till sin klimatdeklaration. <a href="#vagledning">Läs vägledningen.</a></p></details>
 </section>
@@ -194,7 +194,7 @@ export const GUIDE = `
 <p>Lägg sedan in värdet, registreringsnumret och länken i profilen. Slotcast räknar fram er klimatnivå.</p>
 
 <h2>Steg 3: Klimatförbättra betongen</h2>
-<p>Det vanligaste sättet är att ersätta en del av cementen med slagg eller att byta till en cement med lägre klimatpåverkan. Varje steg om 10 % under typvärdet ger en nivå (nivå 1–6). Tänk på att mer slagg kan ge längre härdtid i formen.</p>
+<p>Det vanligaste sättet är att ersätta en del av cementen med slagg eller att byta till en cement med lägre klimatpåverkan. Varje steg om 10 % under typvärdet ger en nivå (nivå 1–6).</p>
 
 <h2>Standardmått: vad brukar en betong ha?</h2>
 <p>Typvärdet är vad en vanlig betong av produkten brukar ha i klimatpåverkan för tillverkningen, enligt Svensk Betongs vägledning för klimatförbättrad betong (tabell 3, inomhus och balkonger utomhus). Jämför med er EPD.</p>
@@ -221,7 +221,7 @@ export const GUIDE = `
 <p>Kryssa i profilen i om ni har ISO 9001 (kvalitet), ISO 14001 (miljö) eller ISO 45001 (arbetsmiljö). Det visas för köparen i era svar.</p>
 
 <h2>Friskrivning</h2>
-<p>Vägledningen är allmän information och ingen rådgivning. Typvärdena och de generiska värdena kommer från Svensk Betong och Boverket, och Slotcast har inte kontrollerat dem. Värdena per m² och klimatnivåerna är förenklade beräkningar och kan avvika från en verklig EPD.</p>
+<p>Vägledningen är allmän information och ingen rådgivning. Typvärdena och de generiska värdena kommer från Svensk Betong och Boverket. Värdena per m² och klimatnivåerna är förenklade beräkningar och kan avvika från en verklig EPD.</p>
 <p>Slotcast ansvarar inte för siffrorna, för hur ni tar fram en EPD eller för beslut som fattas utifrån vägledningen. Varje fabrik ansvarar själv för de uppgifter den lägger in, och klimatnivån Slotcast räknar fram gäller bara om EPD-värdet stämmer.</p>
 <p>Kontrollera alltid aktuella värden i källorna och låt en EPD granskas av tredje part enligt EN 15804. För klimatdeklarationer gäller Boverkets regler.</p>
 
