@@ -3,6 +3,7 @@
 //   Sverige: Bolagsverket, API för värdefulla datamängder (BOLAGSVERKET_CLIENT_ID och BOLAGSVERKET_CLIENT_SECRET).
 //   Danmark: CVR, system-til-system (CVR_USER och CVR_PASSWORD); utan dem cvrapi.dk.
 //   Polen: Wykaz podatników VAT (Finansministeriet), utan nyckel; omfattar momsregistrerade.
+// action "lookup" (samma hemlighet) slår upp ett nummer utan att spara.
 // Hittas bolaget och är det verksamt blir ett nytt konto verifierat. Annars står kontot kvar som nytt och syns för admin.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -85,9 +86,15 @@ Deno.serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return json({ error: 'bad_json' }, 400); }
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  if (body?.action !== 'check') return json({ error: 'unknown_action' }, 400);
+  if (!['check', 'lookup'].includes(body?.action)) return json({ error: 'unknown_action' }, 400);
   const { data: ok } = await db.rpc('foretag_cron_ok', { s: req.headers.get('x-cron-secret') || '' });
   if (!ok) return json({ error: 'forbidden' }, 403);
+  // Uppslag utan att spara (för test och felsökning): { action: 'lookup', country, org_nr }
+  if (body.action === 'lookup') {
+    const nr = String(body.org_nr || '').replace(/\D/g, ''), c = String(body.country || '');
+    try { return json(c === 'SE' ? await se(nr) : c === 'DK' ? await dk(nr) : c === 'PL' ? await pl(nr) : { error: 'country' }); }
+    catch (e) { return json({ status: 'ej_svar', note: String((e as Error).message || e) }); }
+  }
   const { data: due } = await db.rpc('registry_due');
   const out: any[] = [];
   for (const o of (due || []) as any[]) {
