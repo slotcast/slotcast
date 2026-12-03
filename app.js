@@ -213,6 +213,21 @@ function vAffar() {
   });
 }
 
+// Månadsfrågan per mejl: sidan som mejlets knappar leder till. Ingen inloggning; fabriken bekräftar med ett klick.
+function vLuft() {
+  if (!S.session) { $('nav').innerHTML = ''; $('who').innerHTML = ''; }
+  const q = new URLSearchParams(location.hash.slice(location.hash.indexOf('?') + 1)), t = q.get('t') || '', a = ['ja', 'lite', 'nej'].includes(q.get('a')) ? q.get('a') : '';
+  const done = txt => { app.innerHTML = `<div class="narrow"><div class="card"><h2>Tack</h2><p>${txt}</p><p><a href="#" id="ahome">Till Slotcast</a></p></div></div>`; $('ahome').onclick = e => { e.preventDefault(); location.hash = ''; render(); }; };
+  app.innerHTML = `<div class="narrow"><div class="card"><h2>Har ni luft de närmaste 4–12 veckorna?</h2><p>Bekräfta ert svar med ett klick. Svaret gäller i en månad.</p>
+  <p>${[['ja', 'Ja'], ['lite', 'Lite'], ['nej', 'Nej']].map(([k, x]) => `<button class="btn${a === k ? '' : '2'}" data-a="${k}">${x}</button>`).join(' ')}</p><div class="err" id="aerr"></div></div></div>`;
+  app.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    app.querySelectorAll('[data-a]').forEach(x => x.disabled = true);
+    const { data, error } = await sb.functions.invoke('luckor', { body: { action: 'air', t, a: b.dataset.a } });
+    if (error || !data?.ok) { $('aerr').textContent = 'Svaret kunde inte sparas. Logga in och svara under Förfrågningar.'; app.querySelectorAll('[data-a]').forEach(x => x.disabled = false); return; }
+    done(b.dataset.a === 'ja' ? 'Ert svar är sparat. Era svar på förfrågningar märks Bekräftad lucka den närmaste månaden.' : 'Ert svar är sparat.');
+  });
+}
+
 function vRecovery() {
   $('nav').innerHTML = '';
   app.innerHTML = `<div class="narrow"><div class="card"><h2>Välj nytt lösenord</h2>
@@ -233,13 +248,14 @@ function views() {
 }
 function go(v, keep) { if (!keep) S.editReq = null; S.view = v; S.flash = ''; location.hash = v; render(); }
 
-window.addEventListener('hashchange', () => { if (location.hash === '#integritet' || location.hash === '#vagledning' || location.hash.startsWith('#affar') || S.policy) render(); });
+window.addEventListener('hashchange', () => { if (location.hash === '#integritet' || location.hash === '#vagledning' || location.hash.startsWith('#affar') || location.hash.startsWith('#luft') || S.policy) render(); });
 
 function render() {
   app.classList.remove('full');
   S.policy = location.hash === '#integritet' || location.hash === '#vagledning';
   if (S.policy) return vPolicy();
   if (location.hash.startsWith('#affar?')) return vAffar();
+  if (location.hash.startsWith('#luft?')) return vLuft();
   if (S.recovery) return vRecovery();
   if (!S.session) return vAuth();
   if (!S.profile || !S.org) { app.innerHTML = '<div class="card">Kontot saknar företagsprofil. Kontakta Slotcast.</div>'; return; }
@@ -498,7 +514,8 @@ async function vMine(el) {
 
 // ---------- Köpare: lediga luckor ----------
 async function vGaps(el) {
-  const { data: G, error } = await sb.rpc('open_gaps');
+  const [{ data: G, error }, { data: WR, error: we }] = await Promise.all([sb.rpc('open_gaps'), sb.from('gap_watch').select('region').eq('org_id', S.org.id)]);
+  const W = we ? null : (WR || []).map(x => x.region);
   if (error) { el.innerHTML = '<h1>Lediga luckor</h1><div class="card"><p>Lediga luckor visas här inom kort.</p></div>'; return; }
   const regs = [...new Set((G || []).map(g => g.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'sv'));
   const f = S.gapRegion && regs.includes(S.gapRegion) ? S.gapRegion : '';
@@ -507,10 +524,19 @@ async function vGaps(el) {
   el.innerHTML = `<h1>Lediga luckor</h1><div class="card"><p class="sub" style="margin-top:0">Fabriker anmäler en lucka när de får luft i produktionen. Luckorna visas utan fabrikens namn. Skicka en förfrågan som vanligt och kryssa i <b>Brådskande</b>, så når den även fabriker med lucka i era veckor upp till 500 km bort.</p>
   ${regs.length > 1 ? `<label for="greg">Region</label><select id="greg" style="width:auto;margin-bottom:8px"><option value="">Alla regioner</option>${regs.map(r => `<option ${r === f ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
   ${list.length ? list.map(g => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(g.region || 'Okänd region')}</b>${g.m2 ? ' · cirka ' + fmt(g.m2) + ' m²' : ''}<div class="sub">${wl(g.week_from)}–${wl(g.week_to)}</div></div><div>${g.has_price ? '<span class="tag dev">Luckpris</span> ' : ''}<span class="sub">${left(g)}</span></div></div>`).join('') : '<p>Inga lediga luckor just nu.</p>'}
-  <p style="margin-top:12px"><button class="btn" id="gnew">Ny förfrågan</button></p></div>`;
+  <p style="margin-top:12px"><button class="btn" id="gnew">Ny förfrågan</button></p></div>
+  ${W ? `<div class="card"><h2>Bevaka luckor</h2><p class="sub" style="margin-top:0">Få ett mejl när en fabrik anmäler en lucka i regionen. Mejlet visar veckor och mängd, inte fabrikens namn.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:4px 18px">${WATCH_REGIONS.map(r => `<label style="font-weight:normal"><input type="checkbox" data-watch="${esc(r)}" ${W.includes(r) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div></div>` : ''}`;
   if ($('greg')) $('greg').onchange = e => { S.gapRegion = e.target.value; render(); };
   $('gnew').onclick = () => go('ny');
+  el.querySelectorAll('[data-watch]').forEach(c => c.onchange = async () => {
+    const r = c.dataset.watch;
+    const { error } = c.checked ? await sb.from('gap_watch').insert({ org_id: S.org.id, region: r }) : await sb.from('gap_watch').delete().eq('org_id', S.org.id).eq('region', r);
+    if (error) { c.checked = !c.checked; return flash(errText(error)); }
+    flash(c.checked ? `Ni får mejl om nya luckor i ${r}.` : `Bevakningen av ${r} är borttagen.`);
+  });
 }
+const WATCH_REGIONS = [...Object.keys(REGIONS).filter(r => !r.startsWith('Utland')), 'Sverige'];
 
 // ---------- Fabrik: luckor och månadsfrågan ----------
 const AIR = { ja: 'Ja', lite: 'Lite', nej: 'Nej' };
