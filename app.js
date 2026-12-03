@@ -54,6 +54,8 @@ function orgnrValid(c, nr) {
   return false;
 }
 const orgnrShow = (c, nr) => !nr ? '' : c === 'SE' && nr.length === 10 ? nr.slice(0, 6) + '-' + nr.slice(6) : nr;
+const REG = { ok: ['ok', 'Finns i registret'], inaktiv: ['dev', 'Inte verksamt enligt registret'], ej_hittad: ['dev', 'Hittades inte i registret'], ej_svar: ['', 'Registret har inte svarat än'] };
+const regLine = o => !o.org_nr ? '' : !o.registry_status ? '<span class="sub">Kontrolleras mot registret inom tio minuter.</span>' : `<span class="tag ${REG[o.registry_status][0]}">${REG[o.registry_status][1]}</span>${o.registry_name ? ' ' + esc(o.registry_name) : ''}${o.registry_address ? '<div class="sub">Officiell adress: ' + esc(o.registry_address) + '</div>' : ''}<div class="sub">${esc(o.registry_source || '')}${o.registry_checked_at ? ', ' + day(o.registry_checked_at) : ''}</div>`;
 const ROLES = {fabrik:'Fabrik', kopare:'Köpare', bada:'Fabrik och köpare'};
 const STATUS = {ny:'Ny', verifierad:'Verifierad', avstangd:'Avstängd'};
 // Klimat: nivå 1–4 följer Svensk Betongs vägledning (10, 20, 30 resp. 40 % eller mer under typvärdet). Nivå 5 (50 %) och nivå 6 (60 %) finns inte i vägledningen men används av branschen; Slotcast har lagt till dem.
@@ -201,7 +203,7 @@ function authCard() {
       $('rgo').disabled = true;
       const { data, error } = await sb.auth.signUp({ email: val('re'), password: $('rpw').value, options: { data: meta, emailRedirectTo: location.origin + location.pathname } });
       $('rgo').disabled = false;
-      if (error) { e.textContent = /database error|saving new user/i.test(error.message || '') ? 'Kontot kunde inte skapas. Organisationsnumret kan redan vara registrerat; ett konto per bolag. Kontakta Slotcast så hjälper vi er.' : errText(error); return; }
+      if (error) { e.textContent = /database error|saving new user/i.test(error.message || '') ? 'Kontot kunde inte skapas. Bolaget kan redan finnas hos Slotcast; det är ett konto per bolag. Be en kollega bjuda in dig under Företagsprofil, Användare, eller kontakta Slotcast.' : errText(error); return; }
       if (!data.session) { e.className = 'ok'; e.textContent = 'Klart. Vi har skickat ett mejl till ' + val('re') + '. Klicka på länken i mejlet för att bekräfta adressen och logga sedan in.'; }
     };
   }
@@ -243,6 +245,59 @@ function vLuft() {
   });
 }
 
+// ---------- Fler användare i bolaget ----------
+async function usersCard() {
+  const box = $('users'); if (!box) return;
+  const [{ data: M, error }, { data: I }] = await Promise.all([sb.rpc('org_members'), sb.from('org_invites').select('*').eq('org_id', S.org.id).is('accepted_at', null).order('created_at')]);
+  if (error) { box.innerHTML = '<h3>Användare</h3><p class="sub">Användarna kan inte visas just nu.</p>'; return; }
+  const link = t => location.origin + location.pathname + '#inbjudan?t=' + t;
+  const open = (I || []).filter(i => new Date(i.expires_at) > new Date());
+  box.innerHTML = `<h3>Användare</h3><p class="sub" style="margin-top:0">Alla användare i bolaget ser och gör samma saker: förfrågningar, svar, luckor och profilen.</p>
+  ${(M || []).map(m => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${esc(m.full_name || m.email)}</b> <span class="sub">${esc(m.email)}${m.me ? ' (du)' : ''}</span></span>${m.me ? '' : `<button class="lnk" data-rm="${m.id}" data-name="${esc(m.full_name || m.email)}">Ta bort</button>`}</div>`).join('')}
+  ${open.map(i => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>${esc(i.email)} <span class="tag">Inbjuden</span> <span class="sub">gäller till ${day(i.expires_at)}</span></span><span><button class="btn2" data-copy="${esc(link(i.token))}">Kopiera länk</button> <button class="lnk" data-idel="${i.id}">Ta bort</button></span></div>`).join('')}
+  <div class="row line"><div><label for="ivem">Bjud in en kollega (e-post)</label><input id="ivem" type="email" placeholder="namn@foretag.se"></div></div>
+  <div class="err" id="iverr"></div><p><button class="btn2" id="ivgo">Skapa inbjudan</button></p>
+  <p class="sub">Skicka länken till kollegan. Den gäller i 14 dagar och bara för den e-postadressen.</p>`;
+  $('ivgo').onclick = async () => {
+    const em = val('ivem').toLowerCase(), e = $('iverr'); e.className = 'err'; e.textContent = '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { e.textContent = 'Skriv en giltig e-postadress.'; return; }
+    const { data, error } = await sb.from('org_invites').insert({ org_id: S.org.id, email: em }).select().single();
+    if (error) { e.textContent = /duplicate|unique/i.test(error.message) ? 'Det finns redan en inbjudan till den adressen.' : errText(error); return; }
+    await usersCard(); const c = $('iverr'); c.className = 'ok'; c.innerHTML = `Inbjudan skapad. Skicka länken till ${esc(em)}: <code style="word-break:break-all">${esc(link(data.token))}</code>`;
+  };
+  box.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Kopierad'; } catch { prompt('Kopiera länken:', b.dataset.copy); } });
+  box.querySelectorAll('[data-idel]').forEach(b => b.onclick = async () => { const { error } = await sb.from('org_invites').delete().eq('id', b.dataset.idel); if (error) return flash(errText(error)); usersCard(); });
+  box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!confirm(`Ta bort ${b.dataset.name} från bolaget? Personen kan då inte längre se bolagets förfrågningar.`)) return; const { error } = await sb.rpc('remove_member', { uid: b.dataset.rm }); if (error) return flash(errText(error)); usersCard(); });
+}
+
+// Inbjudan: kollegan skapar sitt konto och hamnar i samma bolag, utan organisationsnummer
+async function vInvite() {
+  if (!S.session) { $('nav').innerHTML = ''; $('who').innerHTML = ''; }
+  const t = new URLSearchParams(location.hash.slice(location.hash.indexOf('?') + 1)).get('t') || '';
+  const { data } = /^[0-9a-f-]{36}$/i.test(t) ? await sb.rpc('invite_info', { t }) : { data: null };
+  const inv = (data || [])[0];
+  if (!inv) { app.innerHTML = '<div class="narrow"><div class="card"><h2>Inbjudan</h2><p>Inbjudan gäller inte längre. Be din kollega skapa en ny under Företagsprofil, Användare.</p></div></div>'; return; }
+  if (S.session) { app.innerHTML = `<div class="narrow"><div class="card"><h2>Inbjudan till ${esc(inv.company)}</h2><p>Du är inloggad med ett annat konto. Logga ut och öppna länken igen för att skapa kontot för ${esc(inv.email)}.</p></div></div>`; return; }
+  app.innerHTML = `<div class="narrow"><div class="card"><h2>Inbjudan till ${esc(inv.company)}</h2><p>Skapa ditt konto för att arbeta i bolagets Slotcast.</p>
+  <label for="ie">E-post</label><input id="ie" type="email" value="${esc(inv.email)}" disabled>
+  <label for="in" style="margin-top:10px">Ditt namn</label><input id="in" autocomplete="name">
+  <label for="ip" style="margin-top:10px">Lösenord (minst 8 tecken)</label><input id="ip" type="password" autocomplete="new-password">
+  <label class="chk" style="margin-top:10px"><input type="checkbox" id="iterms">Jag godkänner att uppgifterna sparas för att använda Slotcast enligt <a href="#integritet" target="_blank" rel="noopener">integritetspolicyn</a>.</label>
+  <div id="ierr" class="err"></div><p><button class="btn" id="igo">Skapa konto</button></p></div></div>`;
+  $('igo').onclick = async () => {
+    const e = $('ierr'); e.className = 'err'; e.textContent = '';
+    if (!val('in')) { e.textContent = 'Skriv ditt namn.'; return; }
+    if ($('ip').value.length < 8) { e.textContent = 'Lösenordet måste vara minst 8 tecken.'; return; }
+    if (!$('iterms').checked) { e.textContent = 'Kryssa i att du godkänner att uppgifterna sparas.'; return; }
+    $('igo').disabled = true;
+    const { data: d, error } = await sb.auth.signUp({ email: inv.email, password: $('ip').value, options: { data: { invite: t, contact: val('in') }, emailRedirectTo: location.origin + location.pathname } });
+    $('igo').disabled = false;
+    if (error) { e.textContent = /database error|saving new user/i.test(error.message || '') ? 'Kontot kunde inte skapas. Inbjudan kan ha gått ut eller adressen redan ha ett konto. Be din kollega om en ny inbjudan.' : errText(error); return; }
+    if (!d.session) { e.className = 'ok'; e.textContent = `Klart. Vi har skickat ett mejl till ${inv.email}. Klicka på länken i mejlet för att bekräfta adressen och logga sedan in.`; }
+    else { history.replaceState(null, '', location.pathname); }
+  };
+}
+
 function vRecovery() {
   $('nav').innerHTML = '';
   app.innerHTML = `<div class="narrow"><div class="card"><h2>Välj nytt lösenord</h2>
@@ -263,7 +318,7 @@ function views() {
 }
 function go(v, keep) { if (!keep) S.editReq = null; S.view = v; S.flash = ''; location.hash = v; render(); }
 
-window.addEventListener('hashchange', () => { if (location.hash === '#integritet' || location.hash === '#vagledning' || location.hash.startsWith('#affar') || location.hash.startsWith('#luft') || S.policy) render(); });
+window.addEventListener('hashchange', () => { if (location.hash === '#integritet' || location.hash === '#vagledning' || location.hash.startsWith('#affar') || location.hash.startsWith('#luft') || location.hash.startsWith('#inbjudan') || S.policy) render(); });
 
 function render() {
   app.classList.remove('full');
@@ -271,6 +326,7 @@ function render() {
   if (S.policy) return vPolicy();
   if (location.hash.startsWith('#affar?')) return vAffar();
   if (location.hash.startsWith('#luft?')) return vLuft();
+  if (location.hash.startsWith('#inbjudan?')) return vInvite();
   if (S.recovery) return vRecovery();
   if (!S.session) return vAuth();
   if (!S.profile || !S.org) { app.innerHTML = '<div class="card">Kontot saknar företagsprofil. Kontakta Slotcast.</div>'; return; }
@@ -303,7 +359,7 @@ async function vProfile(el) {
   el.innerHTML = `<h1>Företagsprofil</h1><div class="card">
   <p class="sub" style="margin-top:0">Status: <span class="tag ${o.status==='verifierad'?'ok':''}">${STATUS[o.status]}</span> · inloggad som ${esc(S.profile.email)}</p>
   <label>Roll</label><div>${Object.entries(ROLES).map(([k, t]) => `<label class="chk"><input type="radio" name="role" value="${k}" ${o.role === k ? 'checked' : ''}>${t}</label>`).join('')}</div>
-  <div class="row" style="margin-top:10px"><div><label>Organisationsnummer</label>${o.org_nr ? `<p style="margin:6px 0">${esc(orgnrShow(o.country, o.org_nr))} (${COUNTRIES[o.country] || ''})</p><div class="sub">Ändras av Slotcast.</div>` : `<div style="display:flex;gap:6px"><select id="pco" style="width:auto">${Object.entries(COUNTRIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input id="pon" inputmode="numeric" placeholder="${ORGNR_HINT.SE}"></div><div class="sub">Fyll i bolagets organisationsnummer. Ett konto per bolag.</div>`}</div></div>
+  <div class="row" style="margin-top:10px"><div><label>Organisationsnummer</label>${o.org_nr ? `<p style="margin:6px 0">${esc(orgnrShow(o.country, o.org_nr))} (${COUNTRIES[o.country] || ''})</p><div>${regLine(o)}</div><div class="sub">Numret ändras av Slotcast.</div>` : `<div style="display:flex;gap:6px"><select id="pco" style="width:auto">${Object.entries(COUNTRIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input id="pon" inputmode="numeric" placeholder="${ORGNR_HINT.SE}"></div><div class="sub">Fyll i bolagets organisationsnummer. Ett konto per bolag.</div>`}</div></div>
   <div class="row" style="margin-top:10px"><div><label for="co">Företag</label><input id="co" value="${esc(o.name)}"></div><div><label for="ct">Kontaktperson</label><input id="ct" value="${esc(o.contact_name)}"></div></div>
   <div class="row" style="margin-top:10px"><div><label for="ph">Telefon</label><input id="ph" value="${esc(o.phone)}"></div><div><label for="em">E-post för kontakt</label><input id="em" type="email" value="${esc(o.email)}"></div><div><label for="cy">Ort</label><select id="cy">${cityOpts(o.city, true)}</select></div></div>
   <div class="row" style="margin-top:10px"><div><label for="adr" id="adrl">Adress</label><input id="adr" value="${esc(o.address || '')}" placeholder="Gata, ort"><div class="sub" id="adrs">${o.lat ? 'Hittad på kartan' : o.address ? 'Inte hittad på kartan än; avstånd räknas från orten' : 'Utan adress räknas avståndet från orten'}</div></div></div>
@@ -322,9 +378,11 @@ async function vProfile(el) {
   <div style="display:none"><input id="t30" type="number" value="${esc(o.t30)}"><input id="t300" type="number" value="${esc(o.t300)}"></div></div>
   <div id="perr" class="err"></div><p><button class="btn" id="psave">Spara profil</button></p></div>
   ${feeCard}
+  <div class="card" id="users"><h3>Användare</h3><p class="sub">Laddar…</p></div>
   <div class="card"><h3>Lösenord</h3><div class="row" style="margin-top:8px"><div><label for="np2">Nytt lösenord</label><input id="np2" type="password" autocomplete="new-password"></div></div><div id="pwerr" class="err"></div><p><button class="btn2" id="pwsave">Byt lösenord</button></p></div>`;
   const tog = () => { const r = el.querySelector('input[name=role]:checked').value; $('fx2').style.display = r !== 'kopare' ? '' : 'none'; $('adrl').textContent = r !== 'kopare' ? 'Fabrikens adress (gata, ort), för vägavstånd' : 'Adress'; $('adrs').style.display = r !== 'kopare' ? '' : 'none'; };
   el.querySelectorAll('input[name=role]').forEach(r => r.onchange = tog); tog();
+  usersCard();
   const showLvl = r => { const v = +String(r.querySelector('.gv').value).replace(',', '.'), lv = calcLvl(r.dataset.p, v, r.querySelector('.gu').value); r.querySelector('.cl').innerHTML = lv == null ? '<span class="sub">Generiskt</span>' : `<b>${esc(lvlTxt(lv))}</b>`; };
   el.querySelectorAll('.gw').forEach(r => { showLvl(r); r.querySelector('.gv').oninput = () => showLvl(r); r.querySelector('.gu').onchange = () => showLvl(r); });
   $('psave').onclick = async () => {
@@ -689,7 +747,7 @@ async function vAdmin(el) {
   <div class="card stat"><div><b>${O.length}</b>företag</div><div><b>${O.filter(isFactory).length}</b>fabriker</div><div><b>${O.filter(isBuyer).length}</b>köpare</div><div><b>${nNew}</b>att verifiera</div><div><b>${live.length}</b>förfrågningar</div><div><b>${(A || []).filter(a => a.status !== 'nej').length}</b>svar med pris</div><div><b>${(L || []).filter(l => l.chosen_org_id).length}</b>valda fabriker</div><div><b>${(L || []).filter(l => l.outcome === 'affar').length}</b>affärer</div><div><b>${deals30}</b>affärer senaste 30 dagarna (mål 2)</div></div>
   <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><h2>Företag</h2><select id="af" style="width:auto">${['alla', 'ny', 'verifierad', 'avstangd'].map(k => `<option value="${k}" ${f === k ? 'selected' : ''}>${k === 'alla' ? 'Alla' : STATUS[k]}</option>`).join('')}</select></div>
   <div class="scroll"><table><thead><tr><th>Företag</th><th>Roll</th><th>Ort</th><th>Kontakt</th><th>Produkter</th><th>Registrerad</th><th>Status</th><th></th></tr></thead><tbody>
-  ${list.map(o => { const users = (P || []).filter(p => p.org_id === o.id); return `<tr><td><b>${esc(o.name)}</b><div class="sub">${o.org_nr ? esc(o.country + ' ' + orgnrShow(o.country, o.org_nr)) : '<span class="tag dev">Org.nr saknas</span>'}</div><div class="sub">${users.map(u => esc(u.email)).join(', ')}</div></td><td>${ROLES[o.role]}</td><td>${esc(o.city || '–')}</td><td>${esc(o.contact_name || '')}<div class="sub">${esc(o.phone || '')}</div></td><td class="sub">${esc((o.products || []).join(', '))}${Object.entries(o.climate || {}).some(([, g]) => g.v || g.reg) ? '<div><span class="tag ok">EPD: ' + esc(Object.entries(o.climate).filter(([, g]) => g.v || g.reg).map(([p]) => p).join(', ')) + '</span></div>' : ''}${(o.iso || []).length ? '<div><span class="tag">ISO ' + esc(o.iso.join(', ')) + '</span></div>' : ''}</td><td>${day(o.created_at)}</td><td><span class="tag ${o.status === 'verifierad' ? 'ok' : o.status === 'avstangd' ? 'dev' : ''}">${STATUS[o.status]}</span></td>
+  ${list.map(o => { const users = (P || []).filter(p => p.org_id === o.id); return `<tr><td><b>${esc(o.name)}</b><div class="sub">${o.org_nr ? esc(o.country + ' ' + orgnrShow(o.country, o.org_nr)) + ` <button class="lnk" data-recheck="${o.id}">Kontrollera igen</button>` : '<span class="tag dev">Org.nr saknas</span>'}</div>${o.org_nr ? '<div>' + regLine(o) + '</div>' : ''}<div class="sub">${users.map(u => esc(u.email)).join(', ')}</div></td><td>${ROLES[o.role]}</td><td>${esc(o.city || '–')}</td><td>${esc(o.contact_name || '')}<div class="sub">${esc(o.phone || '')}</div></td><td class="sub">${esc((o.products || []).join(', '))}${Object.entries(o.climate || {}).some(([, g]) => g.v || g.reg) ? '<div><span class="tag ok">EPD: ' + esc(Object.entries(o.climate).filter(([, g]) => g.v || g.reg).map(([p]) => p).join(', ')) + '</span></div>' : ''}${(o.iso || []).length ? '<div><span class="tag">ISO ' + esc(o.iso.join(', ')) + '</span></div>' : ''}</td><td>${day(o.created_at)}</td><td><span class="tag ${o.status === 'verifierad' ? 'ok' : o.status === 'avstangd' ? 'dev' : ''}">${STATUS[o.status]}</span></td>
   <td style="white-space:nowrap">${o.status !== 'verifierad' ? `<button class="btn2" data-st="${o.id}|verifierad">Verifiera</button> ` : ''}${o.status !== 'avstangd' && o.id !== S.org.id ? `<button class="lnk" data-st="${o.id}|avstangd">Stäng av</button>` : ''}${o.status === 'avstangd' ? `<button class="lnk" data-st="${o.id}|ny">Återaktivera</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="sub">Inga företag.</td></tr>'}
   </tbody></table></div></div>
   <div class="card"><h2>Senaste förfrågningar</h2><div class="scroll"><table><thead><tr><th>Datum</th><th>Köpare</th><th>Ort</th><th>Rader</th><th class="num">Svar</th><th>Status</th></tr></thead><tbody>
@@ -703,5 +761,6 @@ async function vAdmin(el) {
     if (st === 'avbojd') { reason = prompt('Avböja förfrågan? Den går inte ut till fabrikerna och köparen får inget besked. Skäl (för er egen del, valfritt):', ''); if (reason === null) return; }
     const { error } = await sb.from('requests').update({ review: st, review_reason: reason || null }).eq('id', id); if (error) return flash(errText(error)); flash(st === 'godkand' ? 'Förfrågan är godkänd och syns nu för fabrikerna.' : 'Förfrågan är avböjd.'); });
   el.querySelectorAll('[data-rfix]').forEach(b => b.onclick = () => { const r = live.find(x => x.id === b.dataset.rfix); S.editReq = { ...r, _admin: true }; go('ny', true); });
+  el.querySelectorAll('[data-recheck]').forEach(b => b.onclick = async () => { const { error } = await sb.from('organizations').update({ registry_checked_at: null, registry_status: null }).eq('id', b.dataset.recheck); if (error) return flash(errText(error)); flash('Bolaget kontrolleras mot registret inom tio minuter.'); });
   el.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => { const [id, st] = b.dataset.st.split('|'); if (st === 'avstangd' && !confirm('Stänga av företaget? De kan logga in men inte se eller skicka förfrågningar.')) return; const { error } = await sb.from('organizations').update({ status: st }).eq('id', id); if (error) return flash(errText(error)); render(); });
 }
