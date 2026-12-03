@@ -42,6 +42,18 @@ const SKIKT = { l1: [60, 70, 80, 100, 120, 150, 180, 200, 250], l2: [50, 80, 100
 const skiktField = (c, lbl) => `<div><label>${lbl} (mm)</label><select class="${c}s"><option value="">Välj</option>${SKIKT[c].map(x => `<option value="${x}">${x}</option>`).join('')}<option value="x">Annat mått</option></select><input class="${c}" type="number" min="0" placeholder="mm" style="margin-top:6px;display:none"></div>`;
 const skiktSet = (d, c, v) => { const s = d.querySelector('.' + c + 's'), i = d.querySelector('.' + c); if (!s || v == null || v === '') return; if (SKIKT[c].includes(+v)) s.value = String(+v); else { s.value = 'x'; i.value = v; i.style.display = ''; } };
 const skiktVal = (d, c) => { const s = d.querySelector('.' + c + 's'); const v = !s ? +d.querySelector('.' + c)?.value : +(s.value === 'x' ? d.querySelector('.' + c).value : s.value); return v > 0 ? Math.round(v) : null; };
+// Organisationsnummer: Sverige (Luhn), Danmark (CVR) och Polen (NIP). Samma kontroll som i databasen.
+const COUNTRIES = { SE: 'Sverige', DK: 'Danmark', PL: 'Polen' };
+const ORGNR_HINT = { SE: '10 siffror, t.ex. 556123-4567', DK: 'CVR, 8 siffror', PL: 'NIP, 10 siffror' };
+const orgnrClean = (c, nr) => { let d = String(nr || '').replace(/\D/g, ''); if (c === 'SE' && d.length === 12 && ['16', '19', '20'].includes(d.slice(0, 2))) d = d.slice(2); return d; };
+function orgnrValid(c, nr) {
+  const d = orgnrClean(c, nr), n = [...d].map(Number);
+  if (c === 'SE') return d.length === 10 && n.reduce((s, x, i) => { const y = x * (i % 2 ? 1 : 2); return s + (y > 9 ? y - 9 : y); }, 0) % 10 === 0;
+  if (c === 'DK') return d.length === 8 && n.reduce((s, x, i) => s + x * [2, 7, 6, 5, 4, 3, 2, 1][i], 0) % 11 === 0;
+  if (c === 'PL') { if (d.length !== 10) return false; const m = n.slice(0, 9).reduce((s, x, i) => s + x * [6, 5, 7, 2, 3, 4, 5, 6, 7][i], 0) % 11; return m !== 10 && m === n[9]; }
+  return false;
+}
+const orgnrShow = (c, nr) => !nr ? '' : c === 'SE' && nr.length === 10 ? nr.slice(0, 6) + '-' + nr.slice(6) : nr;
 const ROLES = {fabrik:'Fabrik', kopare:'Köpare', bada:'Fabrik och köpare'};
 const STATUS = {ny:'Ny', verifierad:'Verifierad', avstangd:'Avstängd'};
 // Klimat: nivå 1–4 följer Svensk Betongs vägledning (10, 20, 30 resp. 40 % eller mer under typvärdet). Nivå 5 (50 %) och nivå 6 (60 %) finns inte i vägledningen men används av branschen; Slotcast har lagt till dem.
@@ -166,6 +178,7 @@ function authCard() {
   } else {
     box.innerHTML = `<label>Roll</label><div>${Object.entries(ROLES).map(([k, v]) => `<label class="chk"><input type="radio" name="rr" value="${k}" ${k===(S.regRole||'kopare')?'checked':''}>${v}</label>`).join('')}</div>
     <div class="row" style="margin-top:8px"><div><label for="rc">Företag</label><input id="rc" autocomplete="organization"></div><div><label for="rn">Kontaktperson</label><input id="rn" autocomplete="name"></div></div>
+    <div class="row" style="margin-top:8px"><div><label for="rco">Land</label><select id="rco">${Object.entries(COUNTRIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div><div><label for="ron">Organisationsnummer</label><input id="ron" inputmode="numeric" placeholder="${ORGNR_HINT.SE}"></div></div>
     <div class="row" style="margin-top:8px"><div><label for="rph">Telefon</label><input id="rph" autocomplete="tel"></div><div><label for="rcy">Ort <span class="sub" id="rcyl">(valfri)</span></label><select id="rcy">${cityOpts('', true)}</select></div></div>
     <div id="rprod" style="margin-top:8px;display:none"><label>Produkter ni tillverkar</label>${PRODUCTS.map(x => `<label class="chk"><input type="checkbox" class="rp" value="${esc(x)}">${esc(x)}</label>`).join('')}</div>
     <div class="row" style="margin-top:8px"><div><label for="re">E-post</label><input id="re" type="email" autocomplete="email"></div><div><label for="rpw">Lösenord (minst 8 tecken)</label><input id="rpw" type="password" autocomplete="new-password"></div></div>
@@ -173,12 +186,14 @@ function authCard() {
     <div id="rerr" class="err"></div><p><button class="btn" id="rgo">Registrera</button></p>`;
     const tog = () => { const r = box.querySelector('input[name=rr]:checked').value; const f = r !== 'kopare'; $('rprod').style.display = f ? '' : 'none'; $('rcyl').textContent = f ? '(fabrikens ort, för avstånd)' : '(valfri)'; };
     box.querySelectorAll('input[name=rr]').forEach(r => r.onchange = tog); tog();
+    $('rco').onchange = () => { $('ron').placeholder = ORGNR_HINT[$('rco').value]; };
     $('rgo').onclick = async () => {
       const e = $('rerr'); e.className = 'err'; e.textContent = '';
       const role = box.querySelector('input[name=rr]:checked').value;
       const products = [...box.querySelectorAll('.rp:checked')].map(x => x.value);
-      const meta = { role, company: val('rc'), contact: val('rn'), phone: val('rph'), city: val('rcy'), products };
+      const meta = { role, company: val('rc'), contact: val('rn'), phone: val('rph'), city: val('rcy'), products, country: val('rco'), org_nr: orgnrClean(val('rco'), val('ron')) };
       if (!meta.company || !meta.contact) { e.textContent = 'Skriv företag och kontaktperson.'; return; }
+      if (!orgnrValid(meta.country, meta.org_nr)) { e.textContent = `Skriv ett giltigt organisationsnummer för ${COUNTRIES[meta.country]} (${ORGNR_HINT[meta.country]}).`; return; }
       if (role !== 'kopare' && !meta.city) { e.textContent = 'Välj fabrikens ort; den behövs för att räkna avstånd och transport.'; return; }
       if (role !== 'kopare' && !products.length) { e.textContent = 'Kryssa i minst en produkt som fabriken tillverkar.'; return; }
       if ($('rpw').value.length < 8) { e.textContent = 'Lösenordet måste vara minst 8 tecken.'; return; }
@@ -186,7 +201,7 @@ function authCard() {
       $('rgo').disabled = true;
       const { data, error } = await sb.auth.signUp({ email: val('re'), password: $('rpw').value, options: { data: meta, emailRedirectTo: location.origin + location.pathname } });
       $('rgo').disabled = false;
-      if (error) { e.textContent = errText(error); return; }
+      if (error) { e.textContent = /database error|saving new user/i.test(error.message || '') ? 'Kontot kunde inte skapas. Organisationsnumret kan redan vara registrerat; ett konto per bolag. Kontakta Slotcast så hjälper vi er.' : errText(error); return; }
       if (!data.session) { e.className = 'ok'; e.textContent = 'Klart. Vi har skickat ett mejl till ' + val('re') + '. Klicka på länken i mejlet för att bekräfta adressen och logga sedan in.'; }
     };
   }
@@ -288,6 +303,7 @@ async function vProfile(el) {
   el.innerHTML = `<h1>Företagsprofil</h1><div class="card">
   <p class="sub" style="margin-top:0">Status: <span class="tag ${o.status==='verifierad'?'ok':''}">${STATUS[o.status]}</span> · inloggad som ${esc(S.profile.email)}</p>
   <label>Roll</label><div>${Object.entries(ROLES).map(([k, t]) => `<label class="chk"><input type="radio" name="role" value="${k}" ${o.role === k ? 'checked' : ''}>${t}</label>`).join('')}</div>
+  <div class="row" style="margin-top:10px"><div><label>Organisationsnummer</label>${o.org_nr ? `<p style="margin:6px 0">${esc(orgnrShow(o.country, o.org_nr))} (${COUNTRIES[o.country] || ''})</p><div class="sub">Ändras av Slotcast.</div>` : `<div style="display:flex;gap:6px"><select id="pco" style="width:auto">${Object.entries(COUNTRIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><input id="pon" inputmode="numeric" placeholder="${ORGNR_HINT.SE}"></div><div class="sub">Fyll i bolagets organisationsnummer. Ett konto per bolag.</div>`}</div></div>
   <div class="row" style="margin-top:10px"><div><label for="co">Företag</label><input id="co" value="${esc(o.name)}"></div><div><label for="ct">Kontaktperson</label><input id="ct" value="${esc(o.contact_name)}"></div></div>
   <div class="row" style="margin-top:10px"><div><label for="ph">Telefon</label><input id="ph" value="${esc(o.phone)}"></div><div><label for="em">E-post för kontakt</label><input id="em" type="email" value="${esc(o.email)}"></div><div><label for="cy">Ort</label><select id="cy">${cityOpts(o.city, true)}</select></div></div>
   <div class="row" style="margin-top:10px"><div><label for="adr" id="adrl">Adress</label><input id="adr" value="${esc(o.address || '')}" placeholder="Gata, ort"><div class="sub" id="adrs">${o.lat ? 'Hittad på kartan' : o.address ? 'Inte hittad på kartan än; avstånd räknas från orten' : 'Utan adress räknas avståndet från orten'}</div></div></div>
@@ -315,7 +331,8 @@ async function vProfile(el) {
     const role = el.querySelector('input[name=role]:checked').value, products = [...el.querySelectorAll('.pr:checked')].map(x => x.value), e = $('perr');
     const climate = {}; el.querySelectorAll('.gw').forEach(r => { const q = c => r.querySelector(c); const v = +String(q('.gv').value).replace(',', '.'); const u = q('.gu').value, lv = calcLvl(r.dataset.p, v, u); const g = { lvl: lv == null ? '' : String(lv), v: v > 0 ? v : null, u, reg: q('.gr').value.trim(), link: q('.gl').value.trim() }; if (g.v || g.reg || g.link) climate[r.dataset.p] = g; });
     const iso = [...el.querySelectorAll('.iso:checked')].map(x => x.value);
-    const d = { role, name: val('co'), contact_name: val('ct'), phone: val('ph'), email: val('em'), city: val('cy') || null, products, t30: +val('t30') || 120, t300: +val('t300') || 342, climate, iso, capacity_week: +val('cap') > 0 ? Math.round(+val('cap')) : null };
+    if (!o.org_nr && val('pon') && !orgnrValid(val('pco'), val('pon'))) { e.textContent = `Organisationsnumret är inte giltigt för ${COUNTRIES[val('pco')]} (${ORGNR_HINT[val('pco')]}).`; return; }
+    const d = { ...(!o.org_nr && val('pon') ? { country: val('pco'), org_nr: orgnrClean(val('pco'), val('pon')) } : {}), role, name: val('co'), contact_name: val('ct'), phone: val('ph'), email: val('em'), city: val('cy') || null, products, t30: +val('t30') || 120, t300: +val('t300') || 342, climate, iso, capacity_week: +val('cap') > 0 ? Math.round(+val('cap')) : null };
     if (!d.name) { e.textContent = 'Skriv företagets namn.'; return; }
     d.address = val('adr') || null;
     if (d.address !== (o.address || null) || (d.address && !o.lat)) { const g = await geocode(d.address); d.lat = g?.lat ?? null; d.lng = g?.lng ?? null; }
@@ -672,7 +689,7 @@ async function vAdmin(el) {
   <div class="card stat"><div><b>${O.length}</b>företag</div><div><b>${O.filter(isFactory).length}</b>fabriker</div><div><b>${O.filter(isBuyer).length}</b>köpare</div><div><b>${nNew}</b>att verifiera</div><div><b>${live.length}</b>förfrågningar</div><div><b>${(A || []).filter(a => a.status !== 'nej').length}</b>svar med pris</div><div><b>${(L || []).filter(l => l.chosen_org_id).length}</b>valda fabriker</div><div><b>${(L || []).filter(l => l.outcome === 'affar').length}</b>affärer</div><div><b>${deals30}</b>affärer senaste 30 dagarna (mål 2)</div></div>
   <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><h2>Företag</h2><select id="af" style="width:auto">${['alla', 'ny', 'verifierad', 'avstangd'].map(k => `<option value="${k}" ${f === k ? 'selected' : ''}>${k === 'alla' ? 'Alla' : STATUS[k]}</option>`).join('')}</select></div>
   <div class="scroll"><table><thead><tr><th>Företag</th><th>Roll</th><th>Ort</th><th>Kontakt</th><th>Produkter</th><th>Registrerad</th><th>Status</th><th></th></tr></thead><tbody>
-  ${list.map(o => { const users = (P || []).filter(p => p.org_id === o.id); return `<tr><td><b>${esc(o.name)}</b><div class="sub">${users.map(u => esc(u.email)).join(', ')}</div></td><td>${ROLES[o.role]}</td><td>${esc(o.city || '–')}</td><td>${esc(o.contact_name || '')}<div class="sub">${esc(o.phone || '')}</div></td><td class="sub">${esc((o.products || []).join(', '))}${Object.entries(o.climate || {}).some(([, g]) => g.v || g.reg) ? '<div><span class="tag ok">EPD: ' + esc(Object.entries(o.climate).filter(([, g]) => g.v || g.reg).map(([p]) => p).join(', ')) + '</span></div>' : ''}${(o.iso || []).length ? '<div><span class="tag">ISO ' + esc(o.iso.join(', ')) + '</span></div>' : ''}</td><td>${day(o.created_at)}</td><td><span class="tag ${o.status === 'verifierad' ? 'ok' : o.status === 'avstangd' ? 'dev' : ''}">${STATUS[o.status]}</span></td>
+  ${list.map(o => { const users = (P || []).filter(p => p.org_id === o.id); return `<tr><td><b>${esc(o.name)}</b><div class="sub">${o.org_nr ? esc(o.country + ' ' + orgnrShow(o.country, o.org_nr)) : '<span class="tag dev">Org.nr saknas</span>'}</div><div class="sub">${users.map(u => esc(u.email)).join(', ')}</div></td><td>${ROLES[o.role]}</td><td>${esc(o.city || '–')}</td><td>${esc(o.contact_name || '')}<div class="sub">${esc(o.phone || '')}</div></td><td class="sub">${esc((o.products || []).join(', '))}${Object.entries(o.climate || {}).some(([, g]) => g.v || g.reg) ? '<div><span class="tag ok">EPD: ' + esc(Object.entries(o.climate).filter(([, g]) => g.v || g.reg).map(([p]) => p).join(', ')) + '</span></div>' : ''}${(o.iso || []).length ? '<div><span class="tag">ISO ' + esc(o.iso.join(', ')) + '</span></div>' : ''}</td><td>${day(o.created_at)}</td><td><span class="tag ${o.status === 'verifierad' ? 'ok' : o.status === 'avstangd' ? 'dev' : ''}">${STATUS[o.status]}</span></td>
   <td style="white-space:nowrap">${o.status !== 'verifierad' ? `<button class="btn2" data-st="${o.id}|verifierad">Verifiera</button> ` : ''}${o.status !== 'avstangd' && o.id !== S.org.id ? `<button class="lnk" data-st="${o.id}|avstangd">Stäng av</button>` : ''}${o.status === 'avstangd' ? `<button class="lnk" data-st="${o.id}|ny">Återaktivera</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="sub">Inga företag.</td></tr>'}
   </tbody></table></div></div>
   <div class="card"><h2>Senaste förfrågningar</h2><div class="scroll"><table><thead><tr><th>Datum</th><th>Köpare</th><th>Ort</th><th>Rader</th><th class="num">Svar</th><th>Status</th></tr></thead><tbody>
