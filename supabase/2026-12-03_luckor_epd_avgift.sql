@@ -15,8 +15,9 @@ returns text language sql immutable set search_path = '' as $$
     when city in ('Gävle', 'Sandviken', 'Hudiksvall', 'Söderhamn', 'Sundsvall', 'Härnösand', 'Örnsköldsvik', 'Östersund', 'Umeå', 'Skellefteå', 'Luleå', 'Piteå', 'Kiruna') then 'Norrland'
     when city like '%(DK)' then 'Danmark'
     when city like '%(PL)' then 'Polen'
+    when city like '%(%)' then 'Utlandet'
     when city is null then null
-    else 'Utlandet'
+    else 'Sverige'
   end
 $$;
 
