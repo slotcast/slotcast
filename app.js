@@ -101,6 +101,14 @@ const isBuyer = o => o && (o.role === 'kopare' || o.role === 'bada');
 const lineText = l => `${esc(l.product)}${l.spec ? ' · ' + esc(l.spec) : ''}, cirka ${fmt(l.qty)} ${U(l)}`;
 const lineSub = l => l.product === 'Trappa' ? `${fmt(l.elements)} trappor · höjd ${fmt(l.height_mm)} mm per trappa · cirka ${fmt(Math.ceil(l.qty / STAIRS_PER_LOAD))} lass` : l.product === 'Balkong' ? `${fmt(l.elements)} balkonger · cirka ${fmt(tons(l, l.qty))} ton` : `Cirka ${fmt(l.elements)} element${l.height_mm ? ' · elementhöjd ' + fmt(l.height_mm) + ' mm' : ''}${l.arm ? ' · armering ' + (+l.arm).toLocaleString('sv-SE') + ' kg/m²' : ''} · cirka ${fmt(tons(l, l.qty))} ton`;
 const isStale = (a, edited) => !!(a && edited && new Date(a.updated_at) < new Date(edited));
+// Avgift per kvartal (beslut 42): nivån räknas på det bolaget vann via Slotcast föregående kvartal
+const FEE = { start: ['Start', 995, 'under 375 000 kr'], aktiv: ['Aktiv', 2495, '375 000–750 000 kr'], etablerad: ['Etablerad', 4995, '750 000–1 500 000 kr'], partner: ['Partner', 9995, 'över 1 500 000 kr'] };
+const FREE_UNTIL = '2027-04-01';
+const qName = d => { const t = new Date(d); return `Kvartal ${Math.floor(t.getMonth() / 3) + 1} ${t.getFullYear()}`; };
+const nextQ = () => { const t = new Date(); return new Date(t.getFullYear(), Math.floor(t.getMonth() / 3) * 3 + 3, 1); };
+const num = v => v == null || v === '' ? '' : (+v).toLocaleString('sv-SE');
+const csv = rows => rows.map(r => r.map(v => { const x = String(v ?? ''); return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(';')).join('\r\n');
+const download = (name, text) => { const b = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }); const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
 const errText = e => { const m = e?.message || String(e); if (/Invalid login/i.test(m)) return 'Fel e-post eller lösenord.'; if (/Email not confirmed/i.test(m)) return 'Bekräfta din e-post först. Kolla inkorgen och skräpposten.'; if (/already registered/i.test(m)) return 'Det finns redan ett konto med den e-postadressen.'; if (/Password should be/i.test(m)) return 'Lösenordet måste vara minst 8 tecken.'; return m; };
 
 // ---------- Tillstånd ----------
@@ -216,7 +224,7 @@ function vRecovery() {
 // ---------- Navigering ----------
 function views() {
   const o = S.org, v = [];
-  if (isBuyer(o)) { v.push(['ny', 'Ny förfrågan']); v.push(['mina', 'Mina förfrågningar']); }
+  if (isBuyer(o)) { v.push(['ny', 'Ny förfrågan']); v.push(['mina', 'Mina förfrågningar']); v.push(['luckor', 'Lediga luckor']); }
   if (isFactory(o)) { v.push(['inkorg', 'Förfrågningar']); }
   v.push(['profil', 'Företagsprofil']);
   if (S.profile?.is_admin) v.push(['admin', 'Admin']);
@@ -247,13 +255,20 @@ function render() {
   if (S.flash) top += `<div class="banner"><span>${esc(S.flash)}</span><button class="lnk" id="fx">Stäng</button></div>`;
   app.innerHTML = top + '<div id="v"><div class="card">Laddar…</div></div>';
   if ($('fx')) $('fx').onclick = () => { S.flash = ''; render(); };
-  const V = { ny: vNew, mina: vMine, inkorg: vInbox, profil: vProfile, admin: vAdmin }[S.view];
+  const V = { ny: vNew, mina: vMine, luckor: vGaps, inkorg: vInbox, profil: vProfile, admin: vAdmin }[S.view];
   V($('v')).catch(e => { $('v').innerHTML = `<div class="card err">Något gick fel: ${esc(errText(e))}</div>`; });
 }
 
 // ---------- Profil ----------
 async function vProfile(el) {
   const o = S.org;
+  const [{ data: EC }, { data: FS }] = isFactory(o) ? await Promise.all([sb.from('epd_checks').select('*').eq('org_id', o.id), sb.rpc('my_fee_status')]) : [{ data: [] }, { data: [] }];
+  const chk = (p, g) => { const c = (EC || []).find(c => c.product === p); if (!c) return ''; const same = (c.reg || '') === (g.reg || '') && +c.value === +g.v && (c.unit || 'ton') === (g.u || 'ton') && (!c.valid_until || c.valid_until >= new Date().toISOString().slice(0, 10)); return same ? '<span class="tag ok">Kontrollerad</span>' : '<span class="tag dev">Ändrad efter kontroll</span>'; };
+  const fs = (FS || [])[0] || {}, nq = nextQ();
+  const feeCard = isFactory(o) ? `<div class="card"><h3>Avgift</h3>${Date.now() < Date.parse(FREE_UNTIL) ? '<p>Gratis till och med 31 mars 2027.</p>' : fs.level ? `<p>${qName(fs.quarter)}: <b>${FEE[fs.level][0]}</b>, ${fmt(fs.monthly_fee)} kr i månaden. Vunnet föregående kvartal: ${fmt(fs.won_prev)} kr.</p>` : '<p>Nivån för kvartalet är inte räknad än.</p>'}
+  <p>Vunnet sedan senaste omräkningen: <b>${fmt(fs.won_now)} kr</b> (${fmt(fs.deals_now)} ${+fs.deals_now === 1 ? 'affär' : 'affärer'}). ${nq < new Date(FREE_UNTIL) ? 'Avgiften börjar 1 april 2027 och räknas då på det ni vinner januari–mars 2027.' : `Det ger ${qName(nq).toLowerCase()} nivån <b>${FEE[fs.next_level || 'start'][0]}</b>, ${fmt(fs.next_fee || 995)} kr i månaden.`}</p>
+  <div class="scroll"><table><thead><tr><th>Steg</th><th>Vunnet föregående kvartal</th><th class="num">Pris per månad</th></tr></thead><tbody>${Object.values(FEE).map(([n, p, r]) => `<tr><td>${n}</td><td>${r}</td><td class="num">${fmt(p)} kr</td></tr>`).join('')}</tbody></table></div>
+  <p class="sub">Vunnet värde är mängd gånger riktpris på förfrågningar där köparen har valt er och svarat Ja på Blev det affär?. Affären räknas till kvartalet då köparen valde er. Nivån räknas om den 1 januari, april, juli och oktober och gäller hela kvartalet. Från steg Aktiv blir avgiften aldrig mer än 2 % av det ni har vunnit. Ett pris per bolag.</p></div>` : '';
   el.innerHTML = `<h1>Företagsprofil</h1><div class="card">
   <p class="sub" style="margin-top:0">Status: <span class="tag ${o.status==='verifierad'?'ok':''}">${STATUS[o.status]}</span> · inloggad som ${esc(S.profile.email)}</p>
   <label>Roll</label><div>${Object.entries(ROLES).map(([k, t]) => `<label class="chk"><input type="radio" name="role" value="${k}" ${o.role === k ? 'checked' : ''}>${t}</label>`).join('')}</div>
@@ -267,13 +282,14 @@ async function vProfile(el) {
   <div>${ISO.map(x => `<label class="chk"><input type="checkbox" class="iso" value="${x}" ${(o.iso || []).includes(x) ? 'checked' : ''}>${ISOT[x]}</label>`).join('')}</div>
   <p class="sub" style="margin:4px 0 0">Visas för köparen i era svar.</p>
   <h3 style="margin-top:16px">Klimat (frivilligt)</h3>
-  <p class="sub" style="margin:4px 0 8px">Har ni en EPD? Fyll i klimatpåverkan för tillverkningen (A1–A3, raden GWP-GHG, annars GWP-total), helst per ton. Slotcast räknar fram er klimatnivå enligt Svensk Betongs vägledning (nivå 1–4, samt nivå 5–6 som Slotcast har lagt till). Har ni ingen EPD kan ni lämna raden tom; då visas ett generiskt värde för produkten. <a href="#vagledning" target="_blank" rel="noopener">Hur får vi en EPD? Läs vägledningen.</a></p>
-  <div class="scroll"><table><thead><tr><th>Produkt</th><th>Klimatpåverkan A1–A3, kg CO2e</th><th>Enhet</th><th>Klimatnivå</th><th class="num">Typvärde / generiskt, kg per ton</th><th>EPD-registreringsnummer</th><th>Länk till EPD</th></tr></thead><tbody>
-  ${PRODUCTS.map(x => { const g = (o.climate || {})[x] || {}; return `<tr class="gw" data-p="${esc(x)}"><td>${esc(x)}</td><td><input class="gv" type="number" min="0" step="0.1" value="${esc(g.v ?? '')}" placeholder="tomt = generiskt"></td><td><select class="gu" style="min-width:110px">${Object.entries(GWPU).map(([k, t]) => `<option value="${k}" ${(g.u || 'ton') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td class="cl"></td><td class="num sub">${TYP[x]} / ${GEN[x]}</td><td><input class="gr" value="${esc(g.reg || '')}" placeholder="t.ex. EPD-IES-0012345"></td><td><input class="gl" value="${esc(g.link || '')}" placeholder="https://"></td></tr>`; }).join('')}
+  <p class="sub" style="margin:4px 0 8px">Har ni en EPD? Fyll i klimatpåverkan för tillverkningen (A1–A3, raden GWP-GHG, annars GWP-total), helst per ton. Slotcast räknar fram er klimatnivå enligt Svensk Betongs vägledning (nivå 1–4, samt nivå 5–6 som Slotcast har lagt till) och kontrollerar EPD:n mot registret. En kontrollerad EPD märks Kontrollerad EPD i era svar; ändrar ni värde eller nummer kontrolleras den igen. Har ni ingen EPD kan ni lämna raden tom; då visas ett generiskt värde för produkten. <a href="#vagledning" target="_blank" rel="noopener">Hur får vi en EPD? Läs vägledningen.</a></p>
+  <div class="scroll"><table><thead><tr><th>Produkt</th><th>Klimatpåverkan A1–A3, kg CO2e</th><th>Enhet</th><th>Klimatnivå</th><th class="num">Typvärde / generiskt, kg per ton</th><th>EPD-registreringsnummer</th><th>Länk till EPD</th><th>Kontroll</th></tr></thead><tbody>
+  ${PRODUCTS.map(x => { const g = (o.climate || {})[x] || {}; return `<tr class="gw" data-p="${esc(x)}"><td>${esc(x)}</td><td><input class="gv" type="number" min="0" step="0.1" value="${esc(g.v ?? '')}" placeholder="tomt = generiskt"></td><td><select class="gu" style="min-width:110px">${Object.entries(GWPU).map(([k, t]) => `<option value="${k}" ${(g.u || 'ton') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td><td class="cl"></td><td class="num sub">${TYP[x]} / ${GEN[x]}</td><td><input class="gr" value="${esc(g.reg || '')}" placeholder="t.ex. EPD-IES-0012345"></td><td><input class="gl" value="${esc(g.link || '')}" placeholder="https://"></td><td>${chk(x, g)}</td></tr>`; }).join('')}
   </tbody></table></div>
   <p class="sub" style="margin:6px 0 0">Typvärdet är vad en vanlig betong av produkten brukar ha. Generiskt värde är typvärdet plus 25 % (Boverkets påslag för konservativa värden) och används när EPD saknas. Per m² räknar Slotcast om till per ton med en typisk elementtjocklek (sandwichvägg 150 + 80 mm betong, sockel 100 + 50 mm), så ange helst per ton. Per m³ gäller färdigt element inklusive armering, inte enbart betongmassan. Länken till er EPD visas för köparen när ni har valts.</p>
   <div style="display:none"><input id="t30" type="number" value="${esc(o.t30)}"><input id="t300" type="number" value="${esc(o.t300)}"></div></div>
   <div id="perr" class="err"></div><p><button class="btn" id="psave">Spara profil</button></p></div>
+  ${feeCard}
   <div class="card"><h3>Lösenord</h3><div class="row" style="margin-top:8px"><div><label for="np2">Nytt lösenord</label><input id="np2" type="password" autocomplete="new-password"></div></div><div id="pwerr" class="err"></div><p><button class="btn2" id="pwsave">Byt lösenord</button></p></div>`;
   const tog = () => { const r = el.querySelector('input[name=role]:checked').value; $('fx2').style.display = r !== 'kopare' ? '' : 'none'; $('adrl').textContent = r !== 'kopare' ? 'Fabrikens adress (gata, ort), för vägavstånd' : 'Adress'; $('adrs').style.display = r !== 'kopare' ? '' : 'none'; };
   el.querySelectorAll('input[name=role]').forEach(r => r.onchange = tog); tog();
@@ -316,6 +332,7 @@ async function vNew(el) {
   <div><label for="all">Leverantörer</label><select id="all"><option value="1">Allt från en fabrik</option><option value="0">Delar ok</option></select></div>
   <div><label for="draw">Tillverkningsritningar</label><select id="draw"><option>Finns</option><option>Tas fram av oss</option><option>Ska tas fram av fabriken</option></select></div></div>
   <div class="row" style="margin-top:12px"><div><label for="clim">Klimatkrav (valfritt)</label><select id="clim">${reqOpts(R0?.min_climate_level)}</select></div><div><label for="epdr">EPD</label><select id="epdr"><option value="">Krävs inte</option><option value="1" ${R0?.epd_required ? 'selected' : ''}>Krävs</option></select></div><div style="flex:2 1 320px"><p class="sub" style="margin:22px 0 0">Klimatnivå, EPD och CO2 visas för alla svar ändå. Ställer ni krav kommer svar som uppfyller kraven först.</p></div></div>
+  <div class="row" style="margin-top:12px"><div><label class="chk"><input type="checkbox" id="urg" ${R0?.urgent ? 'checked' : ''}>Brådskande</label><div class="sub">Förfrågan når då också fabriker upp till 500 km bort som har en lucka i era leveransveckor. Fabriker behöver oftast tillverkningsritningar 6–8 veckor före produktion.</div></div></div>
   <div class="soon" style="margin-top:14px">Ladda upp ritningar och underlag · <b>kommer snart</b>. Tills vidare skickar ni underlaget direkt till fabriken när ni har valt den.</div>
   <div id="nerr" class="err"></div><p><button class="btn" id="send">${R0 ? 'Spara ändringar' : 'Skicka förfrågan'}</button>${R0 ? ' <button class="lnk" id="cancel">Avbryt</button>' : ''}</p></div>`;
   const removedIds = [];
@@ -380,7 +397,7 @@ async function vNew(el) {
     if (+val('w2') < +val('w1')) { e.textContent = 'Sista leveransveckan kan inte vara före den första.'; return; }
     $('send').disabled = true;
     const g = val('addr') && (!R0 || val('addr') !== (R0.addr || '') || !R0.lat) ? await geocode(val('addr')) : null;
-    const head = { kind: 'offert', ...(g || !val('addr') ? { lat: g?.lat ?? null, lng: g?.lng ?? null } : {}), addr: val('addr') || null, city: val('dc'), first_week: +val('w1'), last_week: +val('w2'), all_from_one: val('all') === '1', drawings: val('draw'), min_climate_level: +val('clim') || 0, epd_required: !!val('epdr') };
+    const head = { kind: 'offert', ...(g || !val('addr') ? { lat: g?.lat ?? null, lng: g?.lng ?? null } : {}), addr: val('addr') || null, city: val('dc'), first_week: +val('w1'), last_week: +val('w2'), all_from_one: val('all') === '1', drawings: val('draw'), min_climate_level: +val('clim') || 0, epd_required: !!val('epdr'), ...($('urg')?.checked || R0?.urgent ? { urgent: !!$('urg')?.checked } : {}) };
     if (R0) {
       const fail = err => { $('send').disabled = false; e.textContent = errText(err); };
       const { error: h } = await sb.from('requests').update(head).eq('id', R0.id); if (h) return fail(h);
@@ -413,7 +430,7 @@ async function vMine(el) {
   let h = '<h1>Mina förfrågningar</h1>';
   for (const r of R) {
     h += `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><h2>${esc(r.addr || r.city)}</h2><span class="sub">skickad ${day(r.created_at)}${upd(r) ? ` · <span class="tag dev">Uppdaterad ${day(upd(r))}</span>` : ''}</span></div>
-    <p class="sub">leverans ${wl(r.first_week)}–${wl(r.last_week)} till ${esc(r.city)} · ${r.all_from_one ? 'allt från en fabrik' : 'delar ok'} · ritningar: ${esc((r.drawings || '').toLowerCase())}${r.min_climate_level ? ' · klimatkrav nivå ' + r.min_climate_level + ' eller bättre' : ''}${r.epd_required ? ' · EPD krävs' : ''}</p>`;
+    <p class="sub">leverans ${wl(r.first_week)}–${wl(r.last_week)} till ${esc(r.city)} · ${r.all_from_one ? 'allt från en fabrik' : 'delar ok'} · ritningar: ${esc((r.drawings || '').toLowerCase())}${r.min_climate_level ? ' · klimatkrav nivå ' + r.min_climate_level + ' eller bättre' : ''}${r.epd_required ? ' · EPD krävs' : ''}${r.urgent ? ' · <b>brådskande</b>' : ''}</p>`;
     for (const l of r.request_lines.filter(l => !l.removed).sort((a, b) => a.created_at.localeCompare(b.created_at))) {
       const ans = (A || []).filter(a => a.line_id === l.id), yes = ans.filter(a => a.status !== 'nej'), no = ans.length - yes.length;
       const rows = yes.map((a, i) => { const share = a.status === 'delvis' ? +a.qty : +l.qty; const hasT = a.transport != null; const tm2 = hasT ? a.transport / share : null; const del = +a.price + (tm2 || 0); const dev = []; if (r.min_climate_level && !((+a.climate_level || 0) >= r.min_climate_level)) dev.push('klimatnivå under krav'); if (r.epd_required && !a.has_epd) dev.push('EPD saknas'); const co2 = trCO2(a.km, tons(l, share), a.vehicle); const el = elCO2(a, l, share); const tot = el.t != null && co2 != null ? Math.round((el.t + co2) * 10) / 10 : null; return { a, i, dev, del, tm2, hasT, share, co2, el, tot }; }).sort((x, y) => ((x.dev.length > 0) - (y.dev.length > 0)) || (x.del - y.del) || ((x.tot ?? 1e9) - (y.tot ?? 1e9)) || ((+y.a.climate_level || 0) - (+x.a.climate_level || 0)));
@@ -422,7 +439,7 @@ async function vMine(el) {
       if (yes.length) {
         const ok = x => x.a.week_from >= r.first_week && x.a.week_to <= r.last_week;
         const row = x => { const a = x.a, isC = l.chosen_org_id === a.factory_org_id, did = 'd' + a.id;
-          return `<tr><td><b>${label(a, x.i)}</b> <span class="sub">${isC ? esc(org(a.factory_org_id).city || '') : 'anonym'}</span>${a.status === 'delvis' ? `<div class="sub">${fmt(a.qty)} av ${fmt(l.qty)} ${U(l)}</div>` : ''}${x.dev.length ? `<div><span class="tag dev">${esc(x.dev.join(', '))}</span></div>` : ''}${isStale(a, l.edited_at || r.edited_at) ? '<div><span class="tag dev">Svar före er ändring</span></div>' : ''}</td>
+          return `<tr><td><b>${label(a, x.i)}</b> <span class="sub">${isC ? esc(org(a.factory_org_id).city || '') : 'anonym'}</span>${a.status === 'delvis' ? `<div class="sub">${fmt(a.qty)} av ${fmt(l.qty)} ${U(l)}</div>` : ''}${a.confirmed_gap || a.epd_verified ? `<div>${a.confirmed_gap ? '<span class="tag ok">Bekräftad lucka</span> ' : ''}${a.epd_verified ? '<span class="tag ok">Kontrollerad EPD</span>' : ''}</div>` : ''}${x.dev.length ? `<div><span class="tag dev">${esc(x.dev.join(', '))}</span></div>` : ''}${isStale(a, l.edited_at || r.edited_at) ? '<div><span class="tag dev">Svar före er ändring</span></div>' : ''}</td>
           <td class="num big2">${fmt(x.del)}<div class="sub">${x.hasT ? 'estimat' : 'exkl. transport'}</div></td>
           <td class="num big2">${fmt(x.del * x.share)}<div class="sub">${x.hasT ? 'estimat' : 'exkl. transport'}</div></td>
           <td class="num">${x.tot != null ? '<b>' + x.tot.toLocaleString('sv-SE') + '</b>' : '–'}<div class="sub">${esc(lvlTxt(a.climate_level))}</div></td>
@@ -436,7 +453,7 @@ async function vMine(el) {
             <div><span>CO2 element* (A1–A3)</span>${x.el.t != null ? x.el.t.toLocaleString('sv-SE') + ' ton, ' + (x.el.src === 'EPD' ? 'EPD' : 'generiskt (typvärde + 25 %)') : '–'}</div>
             <div><span>CO2 transport* (A4)</span>${x.co2 != null ? x.co2.toLocaleString('sv-SE') + ' ton, ' + esc((VEH[a.vehicle] || VEH.diesel).t) : '–'}</div>
             <div><span>Klimatnivå*</span>${esc(lvlTxt(a.climate_level))}</div>
-            <div><span>EPD</span>${a.has_epd ? 'Ja' : 'Generiskt värde'}</div>
+            <div><span>EPD</span>${a.has_epd ? (a.epd_verified ? 'Kontrollerad EPD' : 'Ja, inte kontrollerad av Slotcast') : 'Generiskt värde'}</div>
             ${a.capacity_week ? `<div><span>Kapacitet</span>cirka ${fmt(a.capacity_week)} m² per vecka</div>` : ''}
             ${(a.iso || []).length ? `<div><span>ISO</span>${a.iso.map(i => esc(i)).join(', ')}</div>` : ''}
             ${a.note ? `<div style="grid-column:1/-1"><span>Kommentar</span>”${esc(a.note)}”</div>` : ''}
@@ -445,13 +462,13 @@ async function vMine(el) {
         h += `<div class="scroll"><table class="eval"><thead><tr><th>Fabrik</th><th class="num">Kr/${U(l)} levererat</th><th class="num">Totalt kr</th><th class="num">CO2 totalt, ton*</th><th>Leverans enligt önskemål</th><th></th></tr></thead><tbody>
         ${full.length ? `<tr class="grp"><td colspan="6">Hela leveransen</td></tr>` + full.map(row).join('') : ''}
         ${part.length ? `<tr class="grp"><td colspan="6">Delleverans</td></tr>` + part.map(row).join('') : ''}
-        </tbody></table></div><p class="sub" style="margin-top:6px">* CO2 och klimatnivå är beräkningar utifrån fabrikernas egna uppgifter, Svensk Betongs typvärden och generiska värden (typvärdet plus 25 %, som Boverkets konservativa värden). Slotcast har inte kontrollerat uppgifterna och ansvarar inte för dem; varje fabrik ansvarar för det den har lagt in. Använd EPD:n och fabrikens offert, inte tabellen, i er klimatdeklaration. <a href="#vagledning" target="_blank" rel="noopener">Om värdena</a></p>`;
+        </tbody></table></div><p class="sub" style="margin-top:6px">* CO2 och klimatnivå är beräkningar utifrån fabrikernas egna uppgifter, Svensk Betongs typvärden och generiska värden (typvärdet plus 25 %, som Boverkets konservativa värden). EPD:er märkta Kontrollerad EPD har Slotcast stämt av mot registret där de är publicerade. Övriga uppgifter har Slotcast inte kontrollerat, och varje fabrik ansvarar för det den har lagt in. I klimatdeklarationen gäller fabrikens EPD; använd Hämta klimatdata när ni har valt fabrik. <a href="#vagledning" target="_blank" rel="noopener">Om värdena</a></p>`;
       }
       else h += '<p class="sub">Inga svar ännu.</p>';
       if (!l.chosen_org_id && stalled.has(l.id)) h += '<div class="note">Vi följer upp den här raden personligen och hör av oss till er.</div>';
       if (l.chosen_org_id) {
         const f = org(l.chosen_org_id), a = ans.find(x => x.factory_org_id === l.chosen_org_id), of = a?.offers;
-        h += `<div class="note"><b>Ni har valt ${esc(f.name || 'fabriken')}.</b> Kontakt: ${esc(f.contact_name || '')}${f.phone ? ', ' + esc(f.phone) : ''}${f.email ? ', ' + esc(f.email) : ''}. Skicka ritningar och underlag direkt till dem.${(() => { const g = (f.climate || {})[l.product] || {}; return g.reg || g.link ? ` EPD${g.reg ? ' ' + esc(g.reg) : ''}${g.link ? `: <a href="${esc(/^https?:\/\//.test(g.link) ? g.link : '#')}" target="_blank" rel="noopener">${esc(g.link)}</a>` : ''}` : ''; })()}</div>`;
+        h += `<div class="note"><b>Ni har valt ${esc(f.name || 'fabriken')}.</b> Kontakt: ${esc(f.contact_name || '')}${f.phone ? ', ' + esc(f.phone) : ''}${f.email ? ', ' + esc(f.email) : ''}. Skicka ritningar och underlag direkt till dem.${(() => { const g = (f.climate || {})[l.product] || {}; return g.reg || g.link ? ` EPD${g.reg ? ' ' + esc(g.reg) : ''}${g.link ? `: <a href="${esc(/^https?:\/\//.test(g.link) ? g.link : '#')}" target="_blank" rel="noopener">${esc(g.link)}</a>` : ''}` : ''; })()}${a ? ` <button class="lnk" data-clim="${l.id}">Hämta klimatdata</button>` : ''}</div>`;
         if (of) h += `<div class="card" style="background:#F7F8F6;margin:8px 0"><h3>Fast offert</h3><p>${fmt(of.price)} kr/${U(l)} LOK · transport ${fmt(of.transport)} kr (estimat) · giltig till ${esc(of.valid_until || '–')}${of.note ? '<br>Villkor: ' + esc(of.note) : ''}</p>
 </div>`;
         else h += '<p class="sub">Väntar på fast offert från fabriken.</p>';
@@ -466,7 +483,53 @@ async function vMine(el) {
   el.querySelectorAll('[data-det]').forEach(b => b.onclick = () => { const t = $(b.dataset.det); t.hidden = !t.hidden; b.textContent = t.hidden ? 'Detaljer' : 'Dölj'; });
   el.querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => { const [lid, fid] = b.dataset.pick.split('|'); if (!confirm(`Välja ${b.dataset.name}? Namn och kontaktuppgifter visas då för båda och fabriken lämnar fast offert. Valet går inte att ändra.`)) return; const { error } = await sb.from('request_lines').update({ chosen_org_id: fid }).eq('id', lid); if (error) return flash(errText(error)); flash('Fabriken är vald. Kontaktuppgifterna syns nu för er båda.'); });
   el.querySelectorAll('[data-out]').forEach(b => b.onclick = async () => { const [lid, o] = b.dataset.out.split('|'); const { error } = await sb.from('request_lines').update({ outcome: o }).eq('id', lid); if (error) return flash(errText(error)); render(); });
+  el.querySelectorAll('[data-clim]').forEach(b => b.onclick = () => {
+    const r = R.find(x => x.request_lines.some(l => l.id === b.dataset.clim)), l = r.request_lines.find(x => x.id === b.dataset.clim), f = org(l.chosen_org_id), a = (A || []).find(x => x.line_id === l.id && x.factory_org_id === l.chosen_org_id);
+    if (!a) return;
+    const share = a.status === 'delvis' ? +a.qty : +l.qty, g = (f.climate || {})[l.product] || {}, e = elCO2(a, l, share), co2 = trCO2(a.km, tons(l, share), a.vehicle);
+    const rows = [['Klimatdata från Slotcast', ''], ['Hämtad', new Date().toLocaleDateString('sv-SE')], ['Projekt', r.addr || r.city], ['Fabrik', f.name || ''], ['Produkt', l.product + (l.spec ? ' · ' + l.spec : '')], ['Mängd', num(share) + ' ' + U(l)], ['Vikt, ton (ungefär)', num(Math.round(tons(l, share) * 10) / 10)],
+      ['EPD-registreringsnummer', g.reg || ''], ['Länk till EPD', g.link || ''], ['Klimatpåverkan A1–A3 enligt EPD, kg CO2e', g.v ? num(g.v) + ' ' + (GWPU[g.u || 'ton'] || '') : 'Ingen EPD, generiskt värde'], ['Kontrollerad av Slotcast', a.epd_verified ? 'Ja, mot registret' : 'Nej'], ['Klimatnivå', lvlTxt(a.climate_level)],
+      ['CO2 element A1–A3, ton (beräknat)', num(e.t)], ['Underlag element', e.src === 'EPD' ? 'Fabrikens EPD' : 'Generiskt värde (typvärde + 25 %)'], ['Avstånd, km', num(a.km)], ['Transport', (VEH[a.vehicle] || VEH.diesel).t], ['CO2 transport A4, ton (beräknat)', num(co2)], ['Underlag transport', 'Boverkets klimatdatabas: 1 MJ per tonkm för lastbil inklusive retur'],
+      ['Obs', 'Beräkningarna är förenklade. Använd fabrikens EPD och Boverkets regler i klimatdeklarationen.']];
+    download(`Klimatdata ${(f.name || 'fabrik').replace(/[^\wåäöÅÄÖ -]/g, '')} ${l.product}.csv`, csv(rows));
+  });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Ta bort förfrågan? Fabrikerna ser den inte längre.')) return; const { error } = await sb.from('requests').update({ deleted_at: new Date().toISOString() }).eq('id', b.dataset.del); if (error) return flash(errText(error)); flash('Förfrågan är borttagen.'); });
+}
+
+// ---------- Köpare: lediga luckor ----------
+async function vGaps(el) {
+  const { data: G, error } = await sb.rpc('open_gaps');
+  if (error) { el.innerHTML = '<h1>Lediga luckor</h1><div class="card"><p>Lediga luckor visas här inom kort.</p></div>'; return; }
+  const regs = [...new Set((G || []).map(g => g.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'sv'));
+  const f = S.gapRegion && regs.includes(S.gapRegion) ? S.gapRegion : '';
+  const list = (G || []).filter(g => !f || g.region === f);
+  const left = g => { const d = Math.max(1, Math.ceil((new Date(g.expires_at) - Date.now()) / 864e5)); return d >= 7 ? Math.floor(d / 7) + (d >= 14 ? ' veckor' : ' vecka') + ' kvar' : d + (d > 1 ? ' dagar' : ' dag') + ' kvar'; };
+  el.innerHTML = `<h1>Lediga luckor</h1><div class="card"><p class="sub" style="margin-top:0">Fabriker anmäler en lucka när de får luft i produktionen. Luckorna visas utan fabrikens namn. Skicka en förfrågan som vanligt och kryssa i <b>Brådskande</b>, så når den även fabriker med lucka i era veckor upp till 500 km bort.</p>
+  ${regs.length > 1 ? `<label for="greg">Region</label><select id="greg" style="width:auto;margin-bottom:8px"><option value="">Alla regioner</option>${regs.map(r => `<option ${r === f ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
+  ${list.length ? list.map(g => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(g.region || 'Okänd region')}</b>${g.m2 ? ' · cirka ' + fmt(g.m2) + ' m²' : ''}<div class="sub">${wl(g.week_from)}–${wl(g.week_to)}</div></div><div>${g.has_price ? '<span class="tag dev">Luckpris</span> ' : ''}<span class="sub">${left(g)}</span></div></div>`).join('') : '<p>Inga lediga luckor just nu.</p>'}
+  <p style="margin-top:12px"><button class="btn" id="gnew">Ny förfrågan</button></p></div>`;
+  if ($('greg')) $('greg').onchange = e => { S.gapRegion = e.target.value; render(); };
+  $('gnew').onclick = () => go('ny');
+}
+
+// ---------- Fabrik: luckor och månadsfrågan ----------
+const AIR = { ja: 'Ja', lite: 'Lite', nej: 'Nej' };
+async function gapPanel(o) {
+  const { data: G, error } = await sb.from('gaps').select('*').eq('org_id', o.id).eq('removed', false).gt('expires_at', new Date().toISOString()).order('week_from');
+  if (error) return '';
+  const fresh = o.air_at && Date.now() - new Date(o.air_at) < 30 * 864e5;
+  return `<div class="card"><h2>Luckor i produktionen</h2>
+  <p class="sub" style="margin-top:0">Anmäl en lucka när den uppstår, till exempel när en order flyttas. Den gäller i fyra veckor och försvinner sedan av sig själv. Era svar på förfrågningar i luckans veckor märks <b>Bekräftad lucka</b>, och brådskande förfrågningar når er även upp till 500 km bort. Köparna ser luckan utan ert namn, med region, mängd och veckor.</p>
+  ${!fresh || S.airEdit ? `<div class="banner"><span><b>Har ni luft de närmaste 4–12 veckorna?</b> Svaret gäller i en månad.</span><span>${Object.entries(AIR).map(([k, t]) => `<button class="btn2" data-air="${k}">${t}</button>`).join(' ')}</span></div>` : `<p>Luft de närmaste 4–12 veckorna: <b>${AIR[o.air] || '–'}</b>, svarat ${day(o.air_at)}. <button class="lnk" id="airedit">Ändra</button></p>`}
+  ${(G || []).map(g => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${wl(g.week_from)}–${wl(g.week_to)}</b>${g.m2 ? ' · cirka ' + fmt(g.m2) + ' m²' : ''}${g.price_note ? ' · luckpris: ' + esc(g.price_note) : ''} <span class="sub">gäller till ${day(g.expires_at)}</span></span><button class="lnk" data-gdel="${g.id}">Ta bort</button></div>`).join('')}
+  <div class="row line"><div><label for="gw1">Första vecka</label><select id="gw1">${weekOpts(WEEKS[2])}</select></div><div><label for="gw2">Sista vecka</label><select id="gw2">${weekOpts(WEEKS[4])}</select></div><div><label for="gm2">Ungefär m² (valfritt)</label><input id="gm2" type="number" min="1" step="10"></div><div style="flex:2 1 260px"><label for="gpn">Luckpris (valfritt)</label><input id="gpn" placeholder="t.ex. 10 % under ordinarie pris"></div></div>
+  <div class="err" id="gerr"></div><p><button class="btn2" id="gadd">Anmäl lucka</button></p></div>`;
+}
+function gapWire(el, o) {
+  el.querySelectorAll('[data-air]').forEach(b => b.onclick = async () => { const { data, error } = await sb.from('organizations').update({ air: b.dataset.air, air_at: new Date().toISOString() }).eq('id', o.id).select().single(); if (error) return flash(errText(error)); S.org = data; S.airEdit = false; flash('Tack. Svaret gäller i en månad.'); });
+  if ($('airedit')) $('airedit').onclick = () => { S.airEdit = true; render(); };
+  el.querySelectorAll('[data-gdel]').forEach(b => b.onclick = async () => { const { error } = await sb.from('gaps').update({ removed: true }).eq('id', b.dataset.gdel); if (error) return flash(errText(error)); flash('Luckan är borttagen.'); });
+  if ($('gadd')) $('gadd').onclick = async () => { const w1 = +val('gw1'), w2 = +val('gw2'), e = $('gerr'); if (w2 < w1) { e.textContent = 'Sista veckan kan inte vara före den första.'; return; } $('gadd').disabled = true; const { error } = await sb.from('gaps').insert({ org_id: o.id, week_from: w1, week_to: w2, m2: +val('gm2') > 0 ? Math.round(+val('gm2')) : null, price_note: val('gpn') || null }); if (error) { $('gadd').disabled = false; e.textContent = errText(error); return; } flash('Luckan är anmäld och gäller i fyra veckor.'); };
 }
 
 // ---------- Fabrik: inkorg ----------
@@ -480,11 +543,11 @@ async function vInbox(el) {
   const edited = x => [x.line_edited_at, x.request_edited_at].filter(Boolean).sort().pop();
   const isOpen = x => !x.chosen_me && !x.chosen_other && (!ans(x.line_id) || isStale(ans(x.line_id), edited(x)));
   const open = X.filter(isOpen), rest = X.filter(x => !isOpen(x));
-  let h = '<h1>Förfrågningar</h1>';
-  if (!X.length) { el.innerHTML = h + `<div class="card"><p>Inga förfrågningar på era produkter ännu (${esc((o.products || []).join(', ').toLowerCase())}).</p><p class="sub">Förfrågningar inom ert närområde dyker upp här.</p></div>`; return; }
+  let h = '<h1>Förfrågningar</h1>' + await gapPanel(o);
+  if (!X.length) { el.innerHTML = h + `<div class="card"><p>Inga förfrågningar på era produkter ännu (${esc((o.products || []).join(', ').toLowerCase())}).</p><p class="sub">Förfrågningar inom ert närområde dyker upp här.</p></div>`; gapWire(el, o); return; }
   const card = x => {
     const a = ans(x.line_id), l = x, tr = transport(o, l, l.qty, x.city, road[x.line_id]), stale = isStale(a, edited(x));
-    let c = `<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><h3>${lineText(l)}</h3><span class="sub">${x.chosen_me ? esc(x.buyer_name) : 'Anonym köpare'} · ${day(x.request_created_at)}${edited(x) ? ` · <span class="tag dev">Uppdaterad ${day(edited(x))}</span>` : ''}</span></div>
+    let c = `<div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><h3>${lineText(l)}</h3><span class="sub">${x.urgent ? '<span class="tag dev">Brådskande</span> ' : ''}${x.gap_match && !x.chosen_me && !x.chosen_other ? '<span class="tag ok">Er lucka passar</span> ' : ''}${x.chosen_me ? esc(x.buyer_name) : 'Anonym köpare'} · ${day(x.request_created_at)}${edited(x) ? ` · <span class="tag dev">Uppdaterad ${day(edited(x))}</span>` : ''}</span></div>
     <p class="sub" style="margin:6px 0">${lineSub(l)} · leverans ${wl(x.first_week)}–${wl(x.last_week)} till ${esc(x.city)}${tr ? ` (cirka ${fmt(tr.km)} km från er${road[x.line_id] ? ', väg' : ''})` : ''} · ${!x.chosen_me && !x.chosen_other ? `<b>Svara senast ${day(answerBy(x.answer_by))}</b> · ` : ''}${x.all_from_one ? 'allt från en fabrik' : 'delar ok'} · ritningar: ${esc((x.drawings || '').toLowerCase())}${x.min_climate_level ? ' · <b>klimatkrav nivå ' + x.min_climate_level + ' eller bättre</b>' : ''}${x.epd_required ? ' · <b>EPD krävs</b>' : ''}</p>
     ${stale ? '<div class="note"><b>Köparen har ändrat förfrågan efter ert svar.</b> Kontrollera och uppdatera svaret.</div>' : ''}`;
     if (x.chosen_me) {
@@ -513,6 +576,7 @@ async function vInbox(el) {
   if (open.length) h += `<h2 style="margin-top:14px">Att svara på (${open.length})</h2>` + open.map(card).join('');
   if (rest.length) h += '<h2 style="margin-top:20px">Besvarade och avslutade</h2>' + rest.map(card).join('');
   el.innerHTML = h;
+  gapWire(el, o);
   const nb = $('n-inkorg'); if (nb && open.length) { nb.textContent = open.length; nb.style.display = ''; }
   const find = k => X.find(x => x.line_id === k);
   el.querySelectorAll('.m2in').forEach(i => i.oninput = () => { const x = find(i.dataset.k); const q = $('st' + i.dataset.k).value === 'delvis' ? (+i.value || 0) : x.qty; const t = transport(o, x, q, x.city, road[x.line_id]); if (t) { $('tr' + i.dataset.k).placeholder = 't.ex. ' + fmt(t.kr); $('tri' + i.dataset.k).textContent = trInfo(o, x, t); } });
@@ -553,7 +617,21 @@ async function vAdmin(el) {
   const nNew = O.filter(o => o.status === 'ny').length;
   const live = (R || []).filter(r => !r.deleted_at);
   const deals30 = (L || []).filter(l => l.outcome === 'affar' && l.outcome_at && Date.now() - new Date(l.outcome_at) < 30 * 864e5).length;
-  const { data: ST } = await sb.rpc('stalled_lines');
+  const [{ data: ST }, { data: EC }, { data: FO }] = await Promise.all([sb.rpc('stalled_lines'), sb.from('epd_checks').select('*'), sb.rpc('fee_overview')]);
+  const today = new Date().toISOString().slice(0, 10);
+  const epdRows = O.filter(isFactory).flatMap(o => Object.entries(o.climate || {}).filter(([, g]) => g.v || g.reg).map(([p, g]) => ({ o, p, g, c: (EC || []).find(c => c.org_id === o.id && c.product === p) })));
+  const epdOk = x => x.c && (x.c.reg || '') === (x.g.reg || '') && +x.c.value === +x.g.v && (x.c.unit || 'ton') === (x.g.u || 'ton') && (!x.c.valid_until || x.c.valid_until >= today);
+  const nEpd = epdRows.filter(x => !epdOk(x)).length;
+  const ev = epdRows.length ? `<div class="card"><h2>EPD-kontroll${nEpd ? ' (' + nEpd + ' att kontrollera)' : ''}</h2><p class="sub" style="margin-top:0">Kontrollera i registret att EPD:n finns, gäller produkten, inte har gått ut och att värdet stämmer. Då märks fabrikens svar Kontrollerad EPD. Ändrar fabriken värde eller nummer behöver den kontrolleras igen.</p>
+  <div class="scroll"><table><thead><tr><th>Fabrik</th><th>Produkt</th><th>EPD-nummer</th><th class="num">Värde, kg CO2e</th><th>Länk</th><th>Status</th><th></th></tr></thead><tbody>
+  ${epdRows.sort((a, b) => epdOk(a) - epdOk(b)).map(x => `<tr><td>${esc(x.o.name)}</td><td>${esc(x.p)}</td><td>${esc(x.g.reg || '–')}</td><td class="num">${x.g.v ? fmt(x.g.v) + ' ' + esc(GWPU[x.g.u || 'ton'] || '') : '–'}</td><td>${x.g.link ? `<a href="${esc(/^https?:\/\//.test(x.g.link) ? x.g.link : '#')}" target="_blank" rel="noopener">Öppna</a>` : '–'}</td><td>${epdOk(x) ? `<span class="tag ok">Kontrollerad ${day(x.c.checked_at)}</span>${x.c.valid_until ? '<div class="sub">giltig till ' + esc(x.c.valid_until) + '</div>' : ''}` : x.c ? '<span class="tag dev">Ändrad eller utgången</span>' : '<span class="tag">Ej kontrollerad</span>'}</td><td style="white-space:nowrap">${epdOk(x) ? '' : `<button class="btn2" data-epdok="${x.o.id}|${esc(x.p)}">Markera kontrollerad</button> `}${x.c ? `<button class="lnk" data-epddel="${x.o.id}|${esc(x.p)}">Ta bort kontroll</button>` : ''}</td></tr>`).join('')}
+  </tbody></table></div></div>` : '';
+  const feeSum = (FO || []).reduce((s, f) => s + (+f.monthly_fee || 0), 0);
+  const fv = (FO || []).length ? `<div class="card"><h2>Avgifter</h2><p class="sub" style="margin-top:0">Nivåerna räknas om automatiskt den 1 januari, april, juli och oktober och gäller hela kvartalet. Första avgiften gäller från 1 april 2027. Vunnet sedan senaste omräkningen ger nästa kvartals nivå. Fakturering sker utanför Slotcast.</p>
+  <div class="scroll"><table><thead><tr><th>Fabrik</th><th>Nivå nu</th><th class="num">Avgift/mån</th><th class="num">Vunnet förra kvartalet</th><th class="num">Vunnet sedan omräkning</th><th>Nästa nivå</th></tr></thead><tbody>
+  ${FO.map(f => `<tr><td>${esc(f.name)}<div class="sub">${esc(f.city || '')}</div></td><td>${f.level ? FEE[f.level][0] : '–'}</td><td class="num">${f.monthly_fee != null ? fmt(f.monthly_fee) + ' kr' : '–'}</td><td class="num">${f.won_prev != null ? fmt(f.won_prev) + ' kr' : '–'}</td><td class="num">${fmt(f.won_now)} kr<div class="sub">${fmt(f.deals_now)} affärer</div></td><td>${FEE[f.next_level || 'start'][0]}</td></tr>`).join('')}
+  <tr><td colspan="2"><b>Summa per månad</b></td><td class="num"><b>${fmt(feeSum)} kr</b></td><td colspan="3"></td></tr>
+  </tbody></table></div></div>` : '';
   const stalledBy = {}; (ST || []).forEach(x => { stalledBy[x.line_id] = x.answers; });
   const stalledRows = live.flatMap(r => (r.request_lines || []).filter(l => !l.removed && l.id in stalledBy).map(l => ({ r, l, n: stalledBy[l.id] })));
   const waiting = live.filter(r => r.review === 'granskas').sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -564,7 +642,7 @@ async function vAdmin(el) {
   <p class="sub" style="margin:4px 0">${esc(b.contact_name || '')}${b.phone ? ' · <a href="tel:' + esc(b.phone) + '">' + esc(b.phone) + '</a>' : ''}${b.email ? ' · <a href="mailto:' + esc(b.email) + '?subject=' + encodeURIComponent('Er förfrågan i Slotcast') + '">' + esc(b.email) + '</a>' : ''}</p>
   ${ls.map(l => `<div>${lineText(l)}${l.unit === 'lm' && lineM2(l) != null ? ' (' + fmt(lineM2(l)) + ' m²)' : ''} ${outside(l) ? `<span class="tag dev">${lineM2(l) < REVIEW_MIN ? 'Under ' + fmt(REVIEW_MIN) : 'Över ' + fmt(REVIEW_MAX)} m²</span>` : ''}</div>`).join('')}
   <p style="margin-top:8px"><button class="btn2" data-rv="${r.id}|godkand">Godkänn och publicera</button> <button class="btn2" data-rfix="${r.id}">Rätta</button> <button class="lnk" data-rv="${r.id}|avbojd">Avböj</button></p></div>`; }).join('')}</div>` : '';
-  el.innerHTML = `<h1>Admin</h1>${sv}${rv}
+  el.innerHTML = `<h1>Admin</h1>${sv}${rv}${ev}
   <div class="card stat"><div><b>${O.length}</b>företag</div><div><b>${O.filter(isFactory).length}</b>fabriker</div><div><b>${O.filter(isBuyer).length}</b>köpare</div><div><b>${nNew}</b>att verifiera</div><div><b>${live.length}</b>förfrågningar</div><div><b>${(A || []).filter(a => a.status !== 'nej').length}</b>svar med pris</div><div><b>${(L || []).filter(l => l.chosen_org_id).length}</b>valda fabriker</div><div><b>${(L || []).filter(l => l.outcome === 'affar').length}</b>affärer</div><div><b>${deals30}</b>affärer senaste 30 dagarna (mål 2)</div></div>
   <div class="card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><h2>Företag</h2><select id="af" style="width:auto">${['alla', 'ny', 'verifierad', 'avstangd'].map(k => `<option value="${k}" ${f === k ? 'selected' : ''}>${k === 'alla' ? 'Alla' : STATUS[k]}</option>`).join('')}</select></div>
   <div class="scroll"><table><thead><tr><th>Företag</th><th>Roll</th><th>Ort</th><th>Kontakt</th><th>Produkter</th><th>Registrerad</th><th>Status</th><th></th></tr></thead><tbody>
@@ -573,7 +651,10 @@ async function vAdmin(el) {
   </tbody></table></div></div>
   <div class="card"><h2>Senaste förfrågningar</h2><div class="scroll"><table><thead><tr><th>Datum</th><th>Köpare</th><th>Ort</th><th>Rader</th><th class="num">Svar</th><th>Status</th></tr></thead><tbody>
   ${live.sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 50).map(r => { const ls = (L || []).filter(l => l.request_id === r.id && !l.removed); const na = (A || []).filter(a => ls.some(l => l.id === a.line_id)).length; const ch = ls.filter(l => l.chosen_org_id).length; return `<tr><td>${day(r.created_at)}</td><td>${esc(O.find(o => o.id === r.buyer_org_id)?.name || '')}</td><td>${esc(r.city)}</td><td class="sub">${ls.map(l => esc(l.product) + ' ' + fmt(l.qty) + ' ' + U(l)).join('<br>')}</td><td class="num">${na}</td><td>${r.review === 'granskas' ? '<span class="tag dev">Granskas</span>' : r.review === 'avbojd' ? `<span class="tag dev">Avböjd</span>${r.review_reason ? '<div class="sub">' + esc(r.review_reason) + '</div>' : ''}<div><button class="lnk" data-rv="${r.id}|godkand">Godkänn ändå</button></div>` : ch ? `<span class="tag acc">${ch} vald</span>` : '<span class="tag">Öppen</span>'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="sub">Inga förfrågningar än.</td></tr>'}
-  </tbody></table></div></div>`;
+  </tbody></table></div></div>${fv}`;
+  el.querySelectorAll('[data-epdok]').forEach(b => b.onclick = async () => { const [oid, p] = b.dataset.epdok.split('|'); const x = epdRows.find(y => y.o.id === oid && y.p === p); const vu = prompt('EPD:n är giltig till (ÅÅÅÅ-MM-DD). Lämna tomt om det inte framgår.', ''); if (vu === null) return; if (vu && !/^\d{4}-\d{2}-\d{2}$/.test(vu.trim())) return flash('Skriv datumet som ÅÅÅÅ-MM-DD.');
+    const { error } = await sb.from('epd_checks').upsert({ org_id: oid, product: p, reg: x.g.reg || null, value: x.g.v ?? null, unit: x.g.u || 'ton', valid_until: vu.trim() || null, checked_at: new Date().toISOString(), checked_by: S.session.user.id }, { onConflict: 'org_id,product' }); if (error) return flash(errText(error)); flash('EPD:n är markerad som kontrollerad. Nya och ändrade svar märks Kontrollerad EPD.'); });
+  el.querySelectorAll('[data-epddel]').forEach(b => b.onclick = async () => { const [oid, p] = b.dataset.epddel.split('|'); if (!confirm('Ta bort kontrollen?')) return; const { error } = await sb.from('epd_checks').delete().eq('org_id', oid).eq('product', p); if (error) return flash(errText(error)); flash('Kontrollen är borttagen.'); });
   $('af').onchange = e => { S.adminFilter = e.target.value; render(); };
   el.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => { const [id, st] = b.dataset.rv.split('|'); let reason = null;
     if (st === 'avbojd') { reason = prompt('Avböja förfrågan? Den går inte ut till fabrikerna och köparen får inget besked. Skäl (för er egen del, valfritt):', ''); if (reason === null) return; }
