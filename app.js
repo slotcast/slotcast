@@ -443,11 +443,11 @@ async function vProfile(el) {
 }
 
 // ---------- Volymkontroll ----------
-// Under 100 m² eller över 4 000 m² på någon produktrad: förfrågan väntar på granskning innan fabrikerna ser den.
+// Under 100 m² eller 4 000 m² och uppåt på någon produktrad: förfrågan väntar på granskning innan fabrikerna ser den.
 // Databasen sätter flaggan; här ber vi bara funktionen "granskning" mejla admin. Köparen får inget besked.
 const REVIEW_MIN = 100, REVIEW_MAX = 4000;
 const lineM2 = l => l.unit === 'lm' ? (l.height_mm > 0 ? l.qty * l.height_mm / 1000 : null) : l.unit === 'st' ? null : +l.qty;
-const outside = l => { const a = lineM2(l); return a != null && (a < REVIEW_MIN || a > REVIEW_MAX); };
+const outside = l => { const a = lineM2(l); return a != null && (a < REVIEW_MIN || a >= REVIEW_MAX); };
 const review = id => { sb.functions.invoke('granskning', { body: { request_id: id } }).catch(() => {}); };
 const REVIEW = { ok: '', granskas: 'Granskas', godkand: 'Godkänd', avbojd: 'Avböjd' };
 
@@ -462,7 +462,7 @@ async function vNew(el) {
   <div><label for="all">Leverantörer</label><select id="all"><option value="1">Allt från en fabrik</option><option value="0">Delar ok</option></select></div>
   <div><label for="draw">Tillverkningsritningar</label><select id="draw"><option>Finns</option><option>Tas fram av oss</option><option>Ska tas fram av fabriken</option></select></div></div>
   <div class="row" style="margin-top:12px"><div><label for="clim">Klimatkrav (valfritt)</label><select id="clim">${reqOpts(R0?.min_climate_level)}</select></div><div><label for="epdr">EPD</label><select id="epdr"><option value="">Krävs inte</option><option value="1" ${R0?.epd_required ? 'selected' : ''}>Krävs</option></select></div><div style="flex:2 1 320px"><p class="sub" style="margin:22px 0 0">Klimatnivå, EPD och CO2 visas för alla svar ändå. Ställer ni krav kommer svar som uppfyller kraven först.</p></div></div>
-  <div class="row" style="margin-top:12px"><div><label class="chk"><input type="checkbox" id="urg" ${R0?.urgent ? 'checked' : ''}>Brådskande</label><div class="sub">Förfrågan når då också fabriker upp till 500 km bort som har en lucka i era leveransveckor. Fabriker behöver oftast tillverkningsritningar 6–8 veckor före produktion.</div></div></div>
+  <div class="row" style="margin-top:12px"><div><label class="chk"><input type="checkbox" id="urg" ${R0?.urgent ? 'checked' : ''}>Brådskande</label><div class="sub">Förfrågan når då också fabriker i Sverige och Danmark upp till 500 km bort som har en lucka i era leveransveckor. Fabriker behöver oftast tillverkningsritningar 6–8 veckor före produktion.</div></div></div>
   <div class="soon" style="margin-top:14px">Ladda upp ritningar och underlag · <b>kommer snart</b>. Tills vidare skickar ni underlaget direkt till fabriken när ni har valt den.</div>
   <div id="nerr" class="err"></div><p><button class="btn" id="send">${R0 ? 'Spara ändringar' : 'Skicka förfrågan'}</button>${R0 ? ' <button class="lnk" id="cancel">Avbryt</button>' : ''}</p></div>`;
   const removedIds = [];
@@ -635,9 +635,9 @@ async function vGaps(el) {
   const f = S.gapRegion && regs.includes(S.gapRegion) ? S.gapRegion : '';
   const list = (G || []).filter(g => !f || g.region === f);
   const left = g => { const d = Math.max(1, Math.ceil((new Date(g.expires_at) - Date.now()) / 864e5)); return d >= 7 ? Math.floor(d / 7) + (d >= 14 ? ' veckor' : ' vecka') + ' kvar' : d + (d > 1 ? ' dagar' : ' dag') + ' kvar'; };
-  el.innerHTML = `<h1>Lediga luckor</h1><div class="card"><p class="sub" style="margin-top:0">Fabriker anmäler en lucka när de får luft i produktionen. Luckorna visas utan fabrikens namn. Skicka en förfrågan som vanligt och kryssa i <b>Brådskande</b>, så når den även fabriker med lucka i era veckor upp till 500 km bort.</p>
+  el.innerHTML = `<h1>Lediga luckor</h1><div class="card"><p class="sub" style="margin-top:0">Fabriker anmäler en lucka när de får luft i produktionen. Luckorna visas utan fabrikens namn. Skicka en förfrågan som vanligt och kryssa i <b>Brådskande</b>, så når den även fabriker i Sverige och Danmark med lucka i era veckor upp till 500 km bort.</p>
   ${regs.length > 1 ? `<label for="greg">Region</label><select id="greg" style="width:auto;margin-bottom:8px"><option value="">Alla regioner</option>${regs.map(r => `<option ${r === f ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>` : ''}
-  ${list.length ? list.map(g => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(g.region || 'Okänd region')}</b>${g.m2 ? ' · cirka ' + fmt(g.m2) + ' m²' : ''}<div class="sub">${wl(g.week_from)}–${wl(g.week_to)}</div></div><div>${g.has_price ? '<span class="tag dev">Luckpris</span> ' : ''}<span class="sub">${left(g)}</span></div></div>`).join('') : '<p>Inga lediga luckor just nu.</p>'}
+  ${list.length ? list.map(g => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><b>${esc(g.region || 'Okänd region')}</b>${g.m2 ? ' · cirka ' + fmt(g.m2) + ' m²' : ''}<div class="sub">${wl(g.week_from)}–${wl(g.week_to)}</div></div><div>${g.price_note ? '<span class="tag dev">Luckpris: ' + esc(g.price_note) + '</span> ' : ''}<span class="sub">${left(g)}</span></div></div>`).join('') : '<p>Inga lediga luckor just nu.</p>'}
   <p style="margin-top:12px"><button class="btn" id="gnew">Ny förfrågan</button></p></div>
   ${W ? `<div class="card"><h2>Bevaka luckor</h2><p class="sub" style="margin-top:0">Få ett mejl när en fabrik anmäler en lucka i regionen. Mejlet visar veckor och mängd, inte fabrikens namn.</p>
   <div style="display:flex;flex-wrap:wrap;gap:4px 18px">${WATCH_REGIONS.map(r => `<label style="font-weight:normal"><input type="checkbox" data-watch="${esc(r)}" ${W.includes(r) ? 'checked' : ''}> ${esc(r)}</label>`).join('')}</div></div>` : ''}`;
@@ -659,7 +659,7 @@ async function gapPanel(o) {
   if (error) return '';
   const fresh = o.air_at && Date.now() - new Date(o.air_at) < 30 * 864e5;
   return `<div class="card"><h2>Luckor i produktionen</h2>
-  <p class="sub" style="margin-top:0">Anmäl en lucka när den uppstår, till exempel när en order flyttas. Den gäller i fyra veckor och försvinner sedan av sig själv. Era svar på förfrågningar i luckans veckor märks <b>Bekräftad lucka</b>, och brådskande förfrågningar når er även upp till 500 km bort. Köparna ser luckan utan ert namn, med region, mängd och veckor.</p>
+  <p class="sub" style="margin-top:0">Anmäl en lucka när den uppstår, till exempel när en order flyttas. Den gäller i fyra veckor och försvinner sedan av sig själv. Era svar på förfrågningar i luckans veckor märks <b>Bekräftad lucka</b>, och brådskande förfrågningar når er även upp till 500 km bort (i Sverige och Danmark). Köparna ser luckan utan ert namn, med region, mängd, veckor och ert luckpris om ni anger ett.</p>
   ${!fresh || S.airEdit ? `<div class="banner"><span><b>Har ni luft de närmaste 4–12 veckorna?</b> Svaret gäller i en månad.</span><span>${Object.entries(AIR).map(([k, t]) => `<button class="btn2" data-air="${k}">${t}</button>`).join(' ')}</span></div>` : `<p>Luft de närmaste 4–12 veckorna: <b>${AIR[o.air] || '–'}</b>, svarat ${day(o.air_at)}. <button class="lnk" id="airedit">Ändra</button></p>`}
   ${(G || []).map(g => `<div class="line" style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>${wl(g.week_from)}–${wl(g.week_to)}</b>${g.m2 ? ' · cirka ' + fmt(g.m2) + ' m²' : ''}${g.price_note ? ' · luckpris: ' + esc(g.price_note) : ''} <span class="sub">gäller till ${day(g.expires_at)}</span></span><button class="lnk" data-gdel="${g.id}">Ta bort</button></div>`).join('')}
   <div class="row line"><div><label for="gw1">Första vecka</label><select id="gw1">${weekOpts(WEEKS[2])}</select></div><div><label for="gw2">Sista vecka</label><select id="gw2">${weekOpts(WEEKS[4])}</select></div><div><label for="gm2">Ungefär m² (valfritt)</label><input id="gm2" type="number" min="1" step="10"></div><div style="flex:2 1 260px"><label for="gpn">Luckpris (valfritt)</label><input id="gpn" placeholder="t.ex. 10 % under ordinarie pris"></div></div>
