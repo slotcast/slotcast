@@ -39,15 +39,15 @@ Deno.serve(async (req) => {
 
   const lines = (r.request_lines || []).filter((l: any) => !l.removed);
   const rows = lines.map((l: any) => {
-    const a = m2(l), out = a != null && (a < min || a > max);
-    return `<tr><td style="padding:4px 8px">${esc(l.product)}${l.spec ? ' · ' + esc(l.spec) : ''}</td><td style="padding:4px 8px;text-align:right">${fmt(+l.qty)} ${U(l)}${l.unit === 'lm' && a != null ? ` (${fmt(a)} m²)` : ''}</td><td style="padding:4px 8px">${out ? `<b style="color:#b42318">${a! < min ? 'Under ' + fmt(min) : 'Över ' + fmt(max)} m²</b>` : ''}</td></tr>`;
+    const a = m2(l), out = a != null && (a < min || a >= max);
+    return `<tr><td style="padding:4px 8px">${esc(l.product)}${l.spec ? ' · ' + esc(l.spec) : ''}</td><td style="padding:4px 8px;text-align:right">${fmt(+l.qty)} ${U(l)}${l.unit === 'lm' && a != null ? ` (${fmt(a)} m²)` : ''}</td><td style="padding:4px 8px">${out ? `<b style="color:#b42318">${a! < min ? 'Under ' + fmt(min) + ' m²' : fmt(max) + ' m² eller mer'}</b>` : ''}</td></tr>`;
   }).join('');
   const site = (set.site_url || 'https://slotcast-topaz.vercel.app').replace(/\/$/, '');
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1d2939">
 <p>En förfrågan väntar på granskning innan den går ut till fabrikerna.</p>
 <p><b>${esc(b?.name)}</b><br>${esc(b?.contact_name)}${b?.phone ? ' · ' + esc(b.phone) : ''}${b?.email ? ' · <a href="mailto:' + esc(b.email) + '">' + esc(b.email) + '</a>' : ''}<br>Ort: ${esc(r.city)}${r.addr ? ' (' + esc(r.addr) + ')' : ''}</p>
 <table style="border-collapse:collapse">${rows}</table>
-<p>Gränserna är ${fmt(min)} och ${fmt(max)} m² per produktrad. Köparen har inte fått något besked om granskningen.</p>
+<p>Gränserna är under ${fmt(min)} m² och ${fmt(max)} m² eller mer per produktrad. Köparen har inte fått något besked om granskningen.</p>
 <p><a href="${site}/#admin">Öppna Admin i Slotcast</a> för att godkänna, avböja eller rätta förfrågan.</p></div>`;
 
   const res = await fetch('https://api.resend.com/emails', {

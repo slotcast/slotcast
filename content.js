@@ -17,7 +17,7 @@ export const LANDING = `
   <h2 class="h2">Tre skäl att fråga via Slotcast</h2>
   <div class="steps">
     <div><b>1</b><h3 class="h4">Riktpris från flera fabriker</h3><p>En förfrågan i stället för en telefonrunda. Fabriker nära projektet svarar anonymt med riktpris, transport och leveransveckor inom sju arbetsdagar.</p></div>
-    <div><b>2</b><h3 class="h4">Leverans när det är bråttom</h3><p>Kryssa i Brådskande. Förfrågan når då också fabriker upp till 500 km bort som har en lucka i era veckor, och deras svar märks Bekräftad lucka.</p></div>
+    <div><b>2</b><h3 class="h4">Leverans när det är bråttom</h3><p>Kryssa i Brådskande. Förfrågan når då också fabriker i Sverige och Danmark upp till 500 km bort som har en lucka i era veckor, och deras svar märks Bekräftad lucka.</p></div>
     <div><b>3</b><h3 class="h4">Klimatdata till deklarationen</h3><p>Varje svar visar CO2 för element och transport. När ni har valt fabrik hämtar ni dess klimatdata, med EPD-nummer och länk, till klimatdeklarationen.</p></div>
   </div>
   <p class="lead2" style="margin-top:18px">Under starten följer vi upp varje förfrågan personligen, från första svar till val av fabrik.</p>
@@ -38,7 +38,7 @@ export const LANDING = `
         <li>Fabriken anger veckor, ungefärlig mängd i m² och gärna ett luckpris. Ingen produkt, eftersom fabrikerna tillverkar det mesta.</li>
         <li>En gång i månaden frågar vi fabrikerna om de har luft de närmaste 4–12 veckorna.</li>
         <li>Svar från en fabrik med lucka i era veckor märks Bekräftad lucka. Sorteringen är densamma: svar som uppfyller era krav först, sedan lägst pris levererat.</li>
-        <li>Brådskande förfrågningar når fabriker med lucka upp till 500 km bort.</li>
+        <li>Brådskande förfrågningar når fabriker i Sverige och Danmark med lucka upp till 500 km bort.</li>
       </ul>
     </div>
   </div>
@@ -140,7 +140,7 @@ export const LANDING = `
   <details><summary>Kostar det något?</summary><p>Köpare betalar ingenting. Fabriker är med gratis till och med 31 mars 2027. Sedan följer avgiften det fabriken har vunnit via Slotcast föregående kvartal, från 995 till 9 995 kr i månaden, och den räknas om varje kvartal. Från steg Aktiv är det aldrig mer än 2 % av det vunna värdet.</p></details>
   <details><summary>Behöver fabriken ange ledig kapacitet?</summary><p>Nej, det finns ingen kalender. Fabriken kan anmäla en lucka när den uppstår, och den gäller i fyra veckor. En gång i månaden frågar vi om fabriken har luft de närmaste 4–12 veckorna. I profilen anger fabriken sin ungefärliga kapacitet i m² per vecka. Är den fullbelagd svarar den inte.</p></details>
   <details><summary>Vad betyder Bekräftad lucka?</summary><p>Att fabriken har anmält en lucka i era leveransveckor, eller har svarat ja på månadens fråga om luft. Svaret sorteras på pris som alla andra, men märkningen visar att fabriken har plats.</p></details>
-  <details><summary>Vad händer när vi kryssar i Brådskande?</summary><p>Förfrågan går som vanligt till fabrikerna nära projektet, och dessutom till fabriker upp till 500 km bort som har en lucka i era veckor. Fabriker behöver oftast tillverkningsritningar 6–8 veckor före produktion, så brådskande förfrågningar fungerar bäst när ritningarna är klara.</p></details>
+  <details><summary>Vad händer när vi kryssar i Brådskande?</summary><p>Förfrågan går som vanligt till fabrikerna nära projektet, och dessutom till fabriker i Sverige och Danmark upp till 500 km bort som har en lucka i era veckor. Fabriker behöver oftast tillverkningsritningar 6–8 veckor före produktion, så brådskande förfrågningar fungerar bäst när ritningarna är klara.</p></details>
   <details><summary>Vad är en kontrollerad EPD?</summary><p>Slotcast har kontrollerat att EPD:n finns i registret där den är publicerad, att den gäller produkten och inte har gått ut, och att värdet i profilen stämmer med EPD:n. Siffrorna i EPD:n är fabrikens egna och granskade av tredje part.</p></details>
   <details><summary>Kan vi använda klimatdatan i klimatdeklarationen?</summary><p>Ja. När ni har valt fabrik hämtar ni dess klimatdata: A1–A3 per produkt, EPD-nummer och länk samt transportens A4. Med fabrikens EPD i stället för generiska värden blir deklarationen oftast lägre. För klimatdeklarationen gäller Boverkets regler.</p></details>
   <details><summary>Hur exakta är priserna i första svaret?</summary><p>Det är riktpriser, byggda på det köparen har angett. Fast pris lämnar fabriken på ritningarna när köparen har valt den. Ligger den fasta offerten för långt från riktpriset utan rimlig förklaring får fabriken sämre ranking.</p></details>
